@@ -234,6 +234,7 @@
 | DATA-4 | `alchemy_lab.upgrade_cap_from_thaumaturge: 2` | трактовалось как «максимум T2» | **кап = 2 Thaumaturge** (→ T3) | TIER-4 |
 | DATA-5 | `thaumaturge.upgraded_by` | обычный +1 | спец-правило TIER-6 | S5, S3 |
 | DATA-6 | Алиасы карточек | нет | имена T1 (+ Treasure Vault T1 = «Sealed Vault») | S4, S9 |
+| DATA-7 | Имена и тексты T1 у Restricted-комнат и Architect's Chamber | тиров нет | имя тира I (Kishara's Vault, Vault of Reverence, Jiquani's Vault, Tablet Research Vault, Ancient Reliquary Vault) и эффекты (содержимое, «Room Destabilises once accessible»); названия карт не меняются. «Vault of Reverence» и «Ancient Reliquary Vault» подтверждены подсказками в игре (2026-12-06) | S4 |
 
 ---
 

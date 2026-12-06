@@ -23,6 +23,30 @@ export interface Erratum {
   apply: (room: MutableRoom) => void
 }
 
+const DESTABILISES = 'Room Destabilises once accessible'
+const terraforming = (area: string) => ({ name: null, effects: [`Area also counts as a ${area} Area`, DESTABILISES] })
+
+/** Tier-1 texts from game data (PoE2DB). `name: null` = the tooltip title is the room name itself. */
+const RESTRICTED_T1: Record<string, { name: string | null; effects: string[] }> = {
+  currency_vault: { name: "Kishara's Vault", effects: ['Contains Rare Treasury Chests containing Currency', DESTABILISES] },
+  lineage_gems_vault: { name: 'Vault of Reverence', effects: ['Contains a Historic Chest containing a random Lineage Support Gem', DESTABILISES] },
+  augments_vault: { name: "Jiquani's Vault", effects: ['Contains a Rune Cache containing Runes', DESTABILISES] },
+  tablets_vault: { name: 'Tablet Research Vault', effects: ['Contains the Corrupted Precursor Machine which allows the Corruption of a Tablet', DESTABILISES] },
+  uniques_vault: { name: 'Ancient Reliquary Vault', effects: ['Contains a Reliquary Display which holds a Unique item', DESTABILISES] },
+  royal_access_chamber: { name: null, effects: ["Completion unlocks access to Atziri's Chamber", DESTABILISES] },
+  extraction_chamber: { name: null, effects: ['Contains the Extraction Workbench which can be used to destroy an Equipment item, returning any Augments socketed in it', DESTABILISES] },
+  terraforming_water: terraforming('Water'),
+  terraforming_mountain: terraforming('Mountain'),
+  terraforming_grass: terraforming('Grass'),
+  terraforming_forest: terraforming('Forest'),
+  terraforming_swamp: terraforming('Swamp'),
+  terraforming_desert: terraforming('Desert'),
+  architect_chamber: {
+    name: null,
+    effects: ["Defeating the Architect allows use of Xipocado's Console which can be used to place various Restricted Rooms", 'Defeating the Architect also unlocks Medallions'],
+  },
+}
+
 export const ERRATA: readonly Erratum[] = [
   {
     id: 'DATA-1',
@@ -66,7 +90,7 @@ export const ERRATA: readonly Erratum[] = [
       const names: Record<string, string[]> = {
         treasure_vault: ['Sealed Vault'],
         currency_vault: ["Kishara's Vault"],
-        // PoE2DB says "Vault of Reverence", the wiki says "Hall of Reverence": keep both for search.
+        // "Vault of Reverence" (PoE2DB, confirmed on the in-game tooltip); the wiki's "Hall of Reverence" stays searchable.
         lineage_gems_vault: ['Vault of Reverence', 'Hall of Reverence'],
         augments_vault: ["Jiquani's Vault"],
         tablets_vault: ['Tablet Research Vault'],
@@ -79,6 +103,20 @@ export const ERRATA: readonly Erratum[] = [
         if (t1 && !t1.name) t1.name = 'Sealed Vault'
       }
       for (const n of extra) if (!room.aliases.includes(n)) room.aliases.push(n)
+    },
+  },
+  {
+    id: 'DATA-7',
+    roomIds: Object.keys(RESTRICTED_T1),
+    description: "Tier-1 names and effect texts of restricted rooms and the Architect's Chamber, missing from rooms.json. The tier name is the title of the in-game tooltip.",
+    source:
+      "PoE2DB Atziri's Temple rooms list (https://poe2db.tw/us/Atziris_Temple), checked 2026-12-06; Vault of Reverence and Ancient Reliquary Vault also seen on in-game tooltips",
+    apply: (room) => {
+      const text = RESTRICTED_T1[room.id]
+      const t1 = room.tiers.find((t) => t.tier === 1)
+      if (!text || !t1) return
+      if (!t1.name && text.name) t1.name = text.name
+      if (t1.effects.length === 0) t1.effects = [...text.effects]
     },
   },
 ]

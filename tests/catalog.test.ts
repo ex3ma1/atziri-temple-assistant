@@ -78,6 +78,15 @@ describe('errata', () => {
     expect(requireRoom('treasure_vault').cardName).toBe('Sealed Vault')
     expect(findRoomByExactName("Kishara's Vault")?.id).toBe('currency_vault')
   })
+
+  it('DATA-7: restricted rooms carry their in-game tier-1 names and texts; card names stay as they were', () => {
+    expect(tierDef(requireRoom('lineage_gems_vault'), 1)!.name).toBe('Vault of Reverence')
+    expect(tierDef(requireRoom('uniques_vault'), 1)!.name).toBe('Ancient Reliquary Vault')
+    expect(tierDef(requireRoom('royal_access_chamber'), 1)!.name).toBeNull()
+    expect(tierDef(requireRoom('royal_access_chamber'), 1)!.effects).toContain("Completion unlocks access to Atziri's Chamber")
+    expect(tierDef(requireRoom('terraforming_swamp'), 1)!.effects[0]).toBe('Area also counts as a Swamp Area')
+    expect(requireRoom('uniques_vault').cardName).toBe('Uniques Vault')
+  })
 })
 
 describe('CARD-3: in-game card names (tier-1 names)', () => {
