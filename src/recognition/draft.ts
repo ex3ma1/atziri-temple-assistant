@@ -17,7 +17,7 @@ export interface Draft {
  * import, so a screenshot and manual input produce the same schema (MVP test 18).
  * Recognised cells are stored as not confirmed by the user.
  */
-export function draftTemple(r: Recognition, base: TempleState): Draft {
+export function draftTemple(r: Recognition, base: TempleState, cards: readonly string[] | null = null): Draft {
   // GRID-7: one Architect's Chamber. Keep the strongest match; others fall back to their runner-up.
   const architects = r.cells.filter((c) => c.kind === 'room' && c.roomId === 'architect_chamber') as Array<Extract<CellGuess, { kind: 'room' }>>
   const keep = architects.sort((a, b) => b.score - a.score)[0]
@@ -30,8 +30,8 @@ export function draftTemple(r: Recognition, base: TempleState): Draft {
     if (c.kind === 'path') return { x: c.x, y: c.y, kind: 'path', ...(c.exits ? { pathExits: c.exits } : {}), confirmedByUser: false }
     return { x: c.x, y: c.y, kind: 'empty', confirmedByUser: false }
   })
-  // The hand is not read from the screenshot (see recognizeConsole): keep the cards already entered.
-  const result = parseTempleState({ ...base, grid, architect: null })
+  // Cards read from the Room Cards panel replace the hand; without them the entered hand stays.
+  const result = parseTempleState({ ...base, grid, cards: cards && cards.length > 0 ? [...cards] : base.cards, architect: null })
   return {
     result,
     check: cells.filter((c) => c.confidence < CHECK_BELOW).map((c) => cellLabel(c.x, c.y)),

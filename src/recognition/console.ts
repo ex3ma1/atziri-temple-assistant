@@ -299,6 +299,11 @@ function classify(x: number, y: number, f: CellFeatures, darkLevel: number): Cel
   return { x, y, kind: 'empty', confidence: clamp01((ARM_MIN - Math.max(...contrast)) / 3) }
 }
 
+/** Icon match at an arbitrary point (Room Cards panel); `halves` are fractions of `unit` (one cell step in px). */
+export function matchIcon(img: RgbaImage, cx: number, cy: number, halves: number[], templates: readonly IconTemplate[], unit: number): Match[] {
+  return bestMatches(img, cx, cy, halves, templates, unit).matches
+}
+
 /** Best score of every template at one cell, highest first (diagnostics and tests). */
 export function scoreCell(img: RgbaImage, templates: readonly IconTemplate[], x: number, y: number, adjust: GeometryAdjust = NO_ADJUST, fit?: BoardFit | null): Match[] {
   const g = consoleGeometry(img.width, img.height, adjust, fit)

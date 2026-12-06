@@ -4,6 +4,9 @@ import type { Action, ViewMode } from '../state/store'
 import { deriveTemple } from '../engine/derive'
 import { type GeometryAdjust, LOCATE_MIN, NO_ADJUST, type Recognition, cellCorners, recognizeConsole, scoreCell } from '../recognition/console'
 import { type BoardFit, locateBoard } from '../recognition/locate'
+import { type CardColumn, type CardGuess, cardCodes, locateCards, readCards } from '../recognition/cards'
+import { PathIcon, RoomIcon } from './Glyphs'
+import { getRoom } from '../domain/catalog'
 import { type Screenshot, imageFromTransfer, loadTemplates, screenshotFromBlob } from '../recognition/browser'
 import { CHECK_BELOW, draftTemple } from '../recognition/draft'
 import { forgetLearned, learnedCount, rememberImport } from '../recognition/learned'
@@ -27,6 +30,8 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [learned, setLearned] = useState(() => learnedCount())
+  const [hand, setHand] = useState<{ column: CardColumn; cards: CardGuess[] } | null>(null)
+  const [useHand, setUseHand] = useState(true)
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -86,8 +91,13 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
         if (fitRef.current?.shot !== shot) fitRef.current = { shot, fit: locateBoard(shot.data) }
         const fit = fitRef.current.fit && fitRef.current.fit.score >= LOCATE_MIN ? fitRef.current.fit : null
         const r = recognizeConsole(shot.data, templates, adjust, fit)
+        // The Room Cards panel is found from the board (or the full-screen layout) and read once.
+        const column = locateCards(shot.data, fit)
+        const read = column ? { column, cards: readCards(shot.data, column, templates) } : null
+        setHand(read)
         if (import.meta.env.DEV) {
           const w = window as unknown as Record<string, unknown>
+          w.__cards = read
           w.__recognition = r
           w.__scoreCell = (x: number, y: number) => scoreCell(shot.data, templates, x, y, adjust, fit)
         }
@@ -101,7 +111,9 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
     }
   }, [shot, adjust])
 
-  const draft = useMemo(() => (result ? draftTemple(result, temple) : null), [result, temple])
+  const handCodes = hand ? cardCodes(hand.cards) : []
+  const takeCards = useHand && handCodes.length > 0
+  const draft = useMemo(() => (result ? draftTemple(result, temple, takeCards ? handCodes : null) : null), [result, temple, takeCards, handCodes.join('|')])
   const preview = draft?.result.ok ? draft.result.state : null
   const derived = useMemo(() => (preview ? deriveTemple(preview) : null), [preview])
   const checkKeys = useMemo(() => new Set(result ? result.cells.filter((c) => c.confidence < CHECK_BELOW).map((c) => key(c.x, c.y)) : []), [result])
@@ -113,7 +125,10 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
   const apply = () => {
     if (!draft?.result.ok || !result) return
     rememberImport(result)
-    const note = draft.check.length ? `Read from screenshot · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}` : 'Read from screenshot'
+    const cardsNote = takeCards ? ` + ${handCodes.length} cards` : ''
+    const note = draft.check.length
+      ? `Read from screenshot${cardsNote} · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}`
+      : `Read from screenshot${cardsNote}`
     dispatch({ type: 'temple/load', temple: draft.result.state, note })
     onClose()
   }
@@ -162,6 +177,13 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
                       .join(' ')
                     return <polygon key={key(c.x, c.y)} points={pts} className={`ov ${check ? 'check' : c.kind}`} />
                   })}
+                  {hand?.cards.map((c, i) => {
+                    const { x, y0, step, s } = hand.column
+                    const cy = y0 + i * step
+                    const pts = `${x + 58 * s},${cy} ${x},${cy + 51 * s} ${x - 58 * s},${cy} ${x},${cy - 51 * s}`
+                    const low = c.kind === 'unknown' || c.confidence < CHECK_BELOW
+                    return <polygon key={`card-${i}`} points={pts} className={`ov ${low ? 'check' : c.kind}`} />
+                  })}
                 </svg>
               )}
             </div>
@@ -195,6 +217,29 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
             ) : null}
             {result && !result.fit && !busy && <span className="warn-text small">Board not found automatically — align the grid below.</span>}
           </div>
+        )}
+        {shot && !busy && result && (
+          hand ? (
+            <div className="shot-cards">
+              <label className="check small">
+                <input type="checkbox" checked={useHand} onChange={(e) => setUseHand(e.target.checked)} />
+                Room Cards ({handCodes.length}): replace my hand
+              </label>
+              <div className="shot-card-row">
+                {hand.cards.map((c, i) => {
+                  const low = c.kind === 'unknown' || c.confidence < CHECK_BELOW
+                  const name = c.kind === 'room' ? (getRoom(c.roomId)?.cardName ?? c.roomId) : c.kind === 'path' ? `Path ${c.exits.join('')}` : 'Not read — add it by hand'
+                  return (
+                    <span key={i} className={`shot-card ${low ? 'check' : ''}`} title={name}>
+                      {c.kind === 'room' ? <RoomIcon roomId={c.roomId} size={30} /> : c.kind === 'path' ? <PathIcon exits={c.exits} size={30} diamond={view === 'diamond'} /> : '?'}
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+          ) : (
+            <p className="muted small">Room Cards panel is not on the screenshot — your hand stays as it is.</p>
+          )
         )}
         {shot && (
           <p className="muted small">

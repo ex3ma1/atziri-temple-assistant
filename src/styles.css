@@ -1490,6 +1490,28 @@ ul.plain li.risk::marker {
   gap: 6px 14px;
   align-items: baseline;
 }
+.shot-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.shot-card-row {
+  display: flex;
+  gap: 6px;
+}
+.shot-card {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--border-2);
+  background: var(--panel-2);
+}
+.shot-card.check {
+  border: 1px dashed var(--warn);
+}
 .align-grid {
   display: flex;
   flex-wrap: wrap;

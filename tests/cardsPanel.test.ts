@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import { cardCodes, locateCards, readCards } from '../src/recognition/cards'
+import type { RgbaImage } from '../src/recognition/image'
+import type { Dir } from '../src/domain/types'
+
+const GOLD = [205, 165, 85]
+
+function canvas(w: number, h: number): RgbaImage {
+  const data = new Uint8ClampedArray(w * h * 4)
+  for (let i = 0; i < w * h; i++) data.set([22, 20, 17, 255], i * 4)
+  return { width: w, height: h, data }
+}
+
+function paint(img: RgbaImage, inside: (x: number, y: number) => boolean, box: [number, number, number, number]) {
+  const [x0, y0, x1, y1] = box.map(Math.round) as [number, number, number, number]
+  for (let y = Math.max(0, y0); y <= Math.min(img.height - 1, y1); y++) {
+    for (let x = Math.max(0, x0); x <= Math.min(img.width - 1, x1); x++) if (inside(x, y)) img.data.set([...GOLD, 255], (y * img.width + x) * 4)
+  }
+}
+
+/** A Path card: the gold diamond frame plus a wall across each closed corridor diagonal. */
+function drawPathCard(img: RgbaImage, cx: number, cy: number, s: number, closed: Dir[]) {
+  const a = 58 * s
+  const b = 51 * s
+  paint(img, (x, y) => Math.abs(Math.abs(x - cx) / a + Math.abs(y - cy) / b - 1) < 1.6 / b, [cx - a - 2, cy - b - 2, cx + a + 2, cy + b + 2])
+  const axes: Record<Dir, [number, number]> = { N: [a / 2, -b / 2], E: [a / 2, b / 2], S: [-a / 2, b / 2], W: [-a / 2, -b / 2] }
+  for (const d of closed) {
+    const [vx, vy] = axes[d]
+    const px = cx + 0.45 * vx
+    const py = cy + 0.45 * vy
+    const len = Math.hypot(vx, vy)
+    const [ux, uy] = [-vy / len, vx / len]
+    paint(
+      img,
+      (x, y) => {
+        const along = (x - px) * ux + (y - py) * uy
+        const across = (x - px) * (vx / len) + (y - py) * (vy / len)
+        return Math.abs(along) <= 15 * s && Math.abs(across) <= 1.3
+      },
+      [px - 20 * s, py - 20 * s, px + 20 * s, py + 20 * s],
+    )
+  }
+}
+
+describe('Room Cards panel', () => {
+  const s = 0.8
+  const x = 200
+  const y0 = 150
+  const img = canvas(1200, 900)
+  const closed: Dir[][] = [['W'], [], ['N', 'S'], ['E', 'W'], ['S'], ['N', 'E']]
+  closed.forEach((c, i) => drawPathCard(img, x, y0 + i * 112.4 * s, s, c))
+
+  it('finds the card column from the board position (16:9 layout guess, then a wide search)', () => {
+    const col = locateCards(img, { cx: x + 705 * s + 60, cy: y0 + 280.5 * s, s, score: 1 })!
+    expect(Math.abs(col.x - x)).toBeLessThan(2)
+    expect(Math.abs(col.y0 - y0)).toBeLessThan(2)
+  })
+
+  it('reads Path shapes: an exit is a corridor diagonal no wall crosses', () => {
+    const col = locateCards(img, { cx: x + 705 * s, cy: y0 + 280.5 * s, s, score: 1 })!
+    expect(cardCodes(readCards(img, col, []))).toEqual(['path:NES', 'path:NESW', 'path:EW', 'path:NS', 'path:NEW', 'path:SW'])
+  })
+
+  it('no frames → no card column', () => {
+    expect(locateCards(canvas(1200, 900), { cx: 900, cy: 400, s, score: 1 })).toBeNull()
+  })
+})
