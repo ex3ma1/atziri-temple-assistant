@@ -13,10 +13,12 @@ interface Props {
   /** Plan mode: work out the whole hand at once. */
   onPlanAll?: () => void
   planBusy?: boolean
+  /** Opens the screenshot reader for the hand. */
+  onFromScreenshot?: () => void
   dispatch: Dispatch<Action>
 }
 
-export function RoomCards({ cards, selected, diamond, hints, onPlanAll, planBusy, dispatch }: Props) {
+export function RoomCards({ cards, selected, diamond, hints, onPlanAll, planBusy, onFromScreenshot, dispatch }: Props) {
   const slots = Array.from({ length: MAX_CARDS }, (_, i) => cards[i])
   return (
     <section className="panel">
@@ -85,10 +87,19 @@ export function RoomCards({ cards, selected, diamond, hints, onPlanAll, planBusy
           )
         })}
       </div>
-      {onPlanAll && cards.length >= 2 && (
-        <button className="btn plan-all" onClick={onPlanAll} disabled={planBusy} title="Work out where every card goes, preview it, then place them all at once">
-          {planBusy ? 'Planning…' : `▶ Plan all ${cards.length} cards`}
-        </button>
+      {(onFromScreenshot || (onPlanAll && cards.length >= 2)) && (
+        <div className="cards-actions">
+          {onFromScreenshot && (
+            <button className="btn" onClick={onFromScreenshot} title="Read the cards from a screenshot of the console (full screen or just the card column)">
+              From screenshot
+            </button>
+          )}
+          {onPlanAll && cards.length >= 2 && (
+            <button className="btn plan-all" onClick={onPlanAll} disabled={planBusy} title="Work out where every card goes, preview it, then place them all at once">
+              {planBusy ? 'Planning…' : `▶ Plan all ${cards.length}`}
+            </button>
+          )}
+        </div>
       )}
     </section>
   )

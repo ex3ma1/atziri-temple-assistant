@@ -59,6 +59,8 @@ export type Action =
   | { type: 'card/replace'; index: number; code: string }
   | { type: 'card/remove'; index: number }
   | { type: 'card/clearAll' }
+  /** Replace the whole hand (e.g. read from a screenshot); unknown codes are skipped. */
+  | { type: 'card/setAll'; codes: string[]; note?: string }
   | { type: 'card/place'; index: number; x: number; y: number; confirm?: boolean }
   /** A whole planned hand in one go — one history entry, so one Ctrl+Z undoes it. */
   | { type: 'card/placeMany'; steps: Array<{ code: string; x: number; y: number }> }
@@ -107,6 +109,7 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'card/replace',
   'card/remove',
   'card/clearAll',
+  'card/setAll',
   'card/place',
   'card/placeMany',
   'temple/progression',
@@ -256,6 +259,11 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
     }
     case 'card/clearAll':
       return setTemple(state, { ...temple, cards: [] }, { selectedCard: null })
+    case 'card/setAll': {
+      const cards = action.codes.filter((c) => parseCard(c) !== null).slice(0, MAX_CARDS)
+      if (cards.length === 0) return { ...state, ui: { ...ui, message: msg('warn', 'No Room Cards to set.') } }
+      return setTemple(state, { ...temple, cards }, { selectedCard: null, preview: null, message: msg('info', `${action.note ?? `Hand: ${cards.length} cards`} — Ctrl+Z to undo`) })
+    }
     case 'card/place': {
       const code = temple.cards[action.index]
       const card = code === undefined ? null : parseCard(code)

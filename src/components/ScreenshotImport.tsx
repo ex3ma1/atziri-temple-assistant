@@ -14,6 +14,8 @@ import { TempleGrid } from './TempleGrid'
 
 interface Props {
   blob: Blob | null
+  /** Opened from the Room Cards panel: only the hand is replaced by default. */
+  mode: 'temple' | 'cards'
   temple: TempleState
   view: ViewMode
   onClose: () => void
@@ -22,7 +24,8 @@ interface Props {
 
 const key = (x: number, y: number) => `${x},${y}`
 
-export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dispatch }: Props) {
+export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClose, dispatch }: Props) {
+  const [useGrid, setUseGrid] = useState(mode === 'temple')
   const [blob, setBlob] = useState<Blob | null>(initialBlob)
   const [shot, setShot] = useState<Screenshot | null>(null)
   const [adjust, setAdjust] = useState<GeometryAdjust>(NO_ADJUST)
@@ -122,14 +125,22 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
     : null
   const ratio = shot ? shot.data.width / shot.data.height : 16 / 9
 
+  // Without a found board the grid is only trusted on a full-screen 16:9 capture (default layout).
+  const gridAvailable = !!result && (result.fit !== null || Math.abs(ratio - 16 / 9) <= 0.03)
+  const applyGrid = useGrid && gridAvailable && !!draft?.result.ok
+  const title = mode === 'cards' ? 'Read Room Cards from screenshot' : 'Read temple from screenshot'
+
   const apply = () => {
-    if (!draft?.result.ok || !result) return
-    rememberImport(result)
-    const cardsNote = takeCards ? ` + ${handCodes.length} cards` : ''
-    const note = draft.check.length
-      ? `Read from screenshot${cardsNote} · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}`
-      : `Read from screenshot${cardsNote}`
-    dispatch({ type: 'temple/load', temple: draft.result.state, note })
+    if (applyGrid && draft?.result.ok && result) {
+      rememberImport(result)
+      const cardsNote = takeCards ? ` + ${handCodes.length} cards` : ''
+      const note = draft.check.length
+        ? `Read from screenshot${cardsNote} · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}`
+        : `Read from screenshot${cardsNote}`
+      dispatch({ type: 'temple/load', temple: draft.result.state, note })
+    } else if (takeCards) {
+      dispatch({ type: 'card/setAll', codes: handCodes, note: `Hand from screenshot: ${handCodes.length} cards` })
+    } else return
     onClose()
   }
 
@@ -139,7 +150,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
         className="modal shot-import"
         role="dialog"
         aria-modal="true"
-        aria-label="Read temple from screenshot"
+        aria-label={title}
         onClick={(e) => e.stopPropagation()}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -151,7 +162,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
         }}
       >
         <header className="modal-head">
-          <h2>Read temple from screenshot</h2>
+          <h2>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             ✕
           </button>
@@ -159,17 +170,19 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
 
         {!shot ? (
           <button className="drop-zone" onClick={() => fileRef.current?.click()}>
-            <strong>Paste a Temple Console screenshot (Ctrl+V)</strong>
+            <strong>{mode === 'cards' ? 'Paste a screenshot with the Room Cards (Ctrl+V)' : 'Paste a Temple Console screenshot (Ctrl+V)'}</strong>
             <span className="muted small">or drop it here · or click to choose a file</span>
-            <span className="muted small">Full screen, console open, mouse away from the grid.</span>
+            <span className="muted small">
+              {mode === 'cards' ? 'Full screen, or just the card column on the left of the console.' : 'Full screen or just the board, console open, mouse away from the grid.'}
+            </span>
           </button>
         ) : (
-          <div className="shot-body">
+          <div className={`shot-body ${useGrid && gridAvailable ? '' : 'single'}`}>
             <div className="shot-frame" style={{ aspectRatio: String(ratio), width: `min(100%, calc(60vh * ${ratio.toFixed(4)}))` }}>
               <img src={shot.url} alt="Screenshot" />
               {result && (
                 <svg viewBox={`0 0 ${shot.data.width} ${shot.data.height}`} preserveAspectRatio="none" aria-hidden>
-                  {result.cells.map((c) => {
+                  {(useGrid && gridAvailable ? result.cells : []).map((c) => {
                     const check = checkKeys.has(key(c.x, c.y))
                     if (c.kind === 'empty' && !check) return null
                     const pts = cellCorners(result.geometry, c.x, c.y)
@@ -187,7 +200,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
                 </svg>
               )}
             </div>
-            <div className="shot-preview">
+            <div className="shot-preview" hidden={!(useGrid && gridAvailable)}>
               {preview && derived ? (
                 <TempleGrid temple={preview} derived={derived} view={view} selectedCell={null} armed={false} highlights={{ unverified: checkKeys }} onCellClick={() => {}} />
               ) : (
@@ -201,10 +214,16 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
           <div className="shot-summary">
             {busy ? (
               <span className="muted">Reading…</span>
+            ) : counts && !gridAvailable ? (
+              <span className="muted small">No temple board on this screenshot — only the cards are read.</span>
             ) : counts ? (
               <span>
+                <label className="check small inline-check">
+                  <input type="checkbox" checked={useGrid} onChange={(e) => setUseGrid(e.target.checked)} />
+                  Temple grid:
+                </label>{' '}
                 <b>{counts.rooms}</b> rooms · <b>{counts.paths}</b> paths
-                {draft && draft.check.length > 0 && (
+                {useGrid && draft && draft.check.length > 0 && (
                   <>
                     {' · '}
                     <span className="warn-text" title={draft.check.join(', ')}>
@@ -215,7 +234,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
                 )}
               </span>
             ) : null}
-            {result && !result.fit && !busy && <span className="warn-text small">Board not found automatically — align the grid below.</span>}
+            {result && !result.fit && gridAvailable && useGrid && !busy && <span className="warn-text small">Board not found automatically — align the grid below.</span>}
           </div>
         )}
         {shot && !busy && result && (
@@ -223,7 +242,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
             <div className="shot-cards">
               <label className="check small">
                 <input type="checkbox" checked={useHand} onChange={(e) => setUseHand(e.target.checked)} />
-                Room Cards ({handCodes.length}): replace my hand
+                Room Cards ({handCodes.length}):
               </label>
               <div className="shot-card-row">
                 {hand.cards.map((c, i) => {
@@ -238,10 +257,12 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
               </div>
             </div>
           ) : (
-            <p className="muted small">Room Cards panel is not on the screenshot — your hand stays as it is.</p>
+            <p className={`small ${mode === 'cards' ? 'warn-text' : 'muted'}`}>
+              {mode === 'cards' ? 'No Room Cards panel found — include the six cards on the left of the console.' : 'Room Cards panel is not on the screenshot — your hand stays as it is.'}
+            </p>
           )
         )}
-        {shot && (
+        {shot && useGrid && gridAvailable && (
           <p className="muted small">
             Wrong room? Fix it after import (Edit → brush) — the app learns how that room looks on your screen.
             {learned > 0 && (
@@ -263,7 +284,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
           </p>
         )}
 
-        {shot && (
+        {shot && useGrid && gridAvailable && (
           <details className="more">
             <summary>Grid not on the tiles? Align it</summary>
             <div className="align-grid">
@@ -304,8 +325,8 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
             }}
           />
           {shot && (
-            <button className="btn primary new-temple" disabled={busy || !preview} onClick={apply} title="Replace the grid with what was read (Ctrl+Z undoes)">
-              Use this temple
+            <button className="btn primary new-temple" disabled={busy || !(applyGrid || takeCards)} onClick={apply} title="Apply what is ticked (Ctrl+Z undoes)">
+              {applyGrid ? (takeCards ? 'Use temple + cards' : 'Use this temple') : 'Use these cards'}
             </button>
           )}
         </div>

@@ -803,8 +803,14 @@ code {
   font-size: 13px;
   font-weight: 800;
 }
+.cards-actions {
+  display: flex;
+  gap: 8px;
+}
+.cards-actions .btn {
+  flex: 1;
+}
 .plan-all {
-  width: 100%;
   border-color: var(--accent-2);
   color: var(--accent);
   font-weight: 600;
@@ -1451,6 +1457,13 @@ ul.plain li.risk::marker {
   grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
   gap: 14px;
   align-items: center;
+}
+.shot-body.single {
+  grid-template-columns: 1fr;
+}
+.inline-check {
+  display: inline-flex;
+  gap: 6px;
 }
 .shot-frame {
   position: relative;

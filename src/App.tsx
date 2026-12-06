@@ -43,7 +43,7 @@ export default function App() {
   const [showLegend, setShowLegend] = useState(false)
   const [templesOpen, setTemplesOpen] = useState(false)
   /** Screenshot import dialog: null = closed; blob = image pasted before opening. */
-  const [shotImport, setShotImport] = useState<{ blob: Blob | null } | null>(null)
+  const [shotImport, setShotImport] = useState<{ blob: Blob | null; mode: 'temple' | 'cards' } | null>(null)
   const { temple, ui, history } = state
   // Whole-hand plan; only valid for the exact temple it was computed on.
   const [handPlan, setHandPlan] = useState<{ temple: TempleState; plan: HandPlan } | null>(null)
@@ -60,6 +60,7 @@ export default function App() {
       else dispatch({ type: 'ui/message', message: { kind: 'warn', text: 'No card helps the goal right now — nothing to place.' } })
     }, 30)
   }, [temple])
+  const readCardsFromScreenshot = useCallback(() => setShotImport({ blob: null, mode: 'cards' }), [])
   const placePlan = useCallback(() => {
     if (!activePlan) return
     dispatch({ type: 'card/placeMany', steps: activePlan.steps.map(({ code, x, y }) => ({ code, x, y })) })
@@ -74,7 +75,7 @@ export default function App() {
       const file = imageFromTransfer(e.clipboardData)
       if (file) {
         e.preventDefault()
-        setShotImport({ blob: file })
+        setShotImport({ blob: file, mode: 'temple' })
       }
     }
     window.addEventListener('paste', onPaste)
@@ -210,7 +211,7 @@ export default function App() {
         canUndo={history.past.length > 0}
         canRedo={history.future.length > 0}
         onTemples={() => setTemplesOpen(true)}
-        onScreenshot={() => setShotImport({ blob: null })}
+        onScreenshot={() => setShotImport({ blob: null, mode: 'temple' })}
         dispatch={dispatch}
       />
 
@@ -251,7 +252,7 @@ export default function App() {
                 <span className="muted small">Bring it in first — the advice depends on what is already built.</span>
               </div>
               <div className="callout-actions">
-                <button className="btn primary" onClick={() => setShotImport({ blob: null })} title="Or just press Ctrl+V with a screenshot in the clipboard">
+                <button className="btn primary" onClick={() => setShotImport({ blob: null, mode: 'temple' })} title="Or just press Ctrl+V with a screenshot in the clipboard">
                   From screenshot
                 </button>
                 <button className="btn" onClick={() => dispatch({ type: 'ui/mode', mode: 'edit' })}>
@@ -286,11 +287,20 @@ export default function App() {
             <>
               <BrushPalette brush={ui.brush} diamond={diamond} dispatch={dispatch} />
               <CellEditor temple={temple} derived={derived} cellPos={ui.selectedCell} dispatch={dispatch} />
-              <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} dispatch={dispatch} />
+              <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} onFromScreenshot={readCardsFromScreenshot} dispatch={dispatch} />
             </>
           ) : (
             <>
-              <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} hints={hand} onPlanAll={planAll} planBusy={planBusy} dispatch={dispatch} />
+              <RoomCards
+                cards={temple.cards}
+                selected={ui.selectedCard}
+                diamond={diamond}
+                hints={hand}
+                onPlanAll={planAll}
+                planBusy={planBusy}
+                onFromScreenshot={readCardsFromScreenshot}
+                dispatch={dispatch}
+              />
               {activePlan && <HandPlanPanel plan={activePlan} diamond={diamond} onPlace={placePlan} onCancel={() => setHandPlan(null)} />}
               <RecommendationPanel
                 temple={temple}
@@ -321,7 +331,7 @@ export default function App() {
 
       {ui.picker && <CardPicker picker={ui.picker} diamond={diamond} dispatch={dispatch} />}
       {templesOpen && <TemplesDialog temple={temple} onClose={() => setTemplesOpen(false)} dispatch={dispatch} />}
-      {shotImport && <ScreenshotImport blob={shotImport.blob} temple={temple} view={ui.view} onClose={() => setShotImport(null)} dispatch={dispatch} />}
+      {shotImport && <ScreenshotImport blob={shotImport.blob} mode={shotImport.mode} temple={temple} view={ui.view} onClose={() => setShotImport(null)} dispatch={dispatch} />}
       {ui.message && (
         <div className={`toast ${ui.message.kind}`} role="status">
           {ui.message.text}
