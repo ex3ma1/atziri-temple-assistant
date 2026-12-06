@@ -1,6 +1,7 @@
 import type { Cell, Dir, FarmingTarget, Objective, Point, Progression, TempleState } from '../domain/types'
 import { TRANSCENDENT_PROGRESS } from '../domain/types'
-import { MAX_CARDS, cardForCell, exitsCode, normalizeExits, parseCard } from '../domain/cards'
+import { type Card, MAX_CARDS, cardForCell, cardInGameName, exitsCode, normalizeExits, parseCard } from '../domain/cards'
+import { MAX_MEDALLIONS, addMedallion, medallionCard, medallionTotal, parseMedallion, takeMedallion } from '../domain/medallions'
 import { createEmptyTemple, emptyCell, getCell, kindForRoom, withCell } from '../domain/state'
 import { cellLabel, inGrid } from '../domain/coords'
 import { checkPlacement, placementContext } from '../placement/legality'
@@ -8,7 +9,8 @@ import { applyPlacement } from '../placement/apply'
 
 export type Mode = 'plan' | 'edit'
 export type ViewMode = 'diamond' | 'square'
-export type PickerState = { purpose: 'add' } | { purpose: 'replace'; index: number } | null
+export type CardPickerState = { purpose: 'add' } | { purpose: 'replace'; index: number }
+export type PickerState = CardPickerState | { purpose: 'medallion' } | null
 /** Edit-mode brush: what a click paints onto a cell while copying a temple from the game. */
 export type Brush =
   | { kind: 'path'; exits: Dir[] | null }
@@ -24,6 +26,8 @@ export interface UiState {
   mode: Mode
   view: ViewMode
   selectedCard: number | null
+  /** A medallion selected for placement instead of a card (MED-1); the two exclude each other. */
+  selectedMedallion: string | null
   selectedCell: Point | null
   /** Alternative cell the user is previewing instead of the recommended one. */
   preview: Point | null
@@ -64,6 +68,10 @@ export type Action =
   | { type: 'card/place'; index: number; x: number; y: number; confirm?: boolean }
   /** A whole planned hand in one go — one history entry, so one Ctrl+Z undoes it. */
   | { type: 'card/placeMany'; steps: Array<{ code: string; x: number; y: number }> }
+  | { type: 'medallion/add'; key: string }
+  | { type: 'medallion/remove'; key: string }
+  /** Uromoti's Medallion: places its room like a Room Card (MED-1) and is used up. */
+  | { type: 'medallion/place'; key: string; x: number; y: number }
   | { type: 'temple/objective'; objective: Objective }
   | { type: 'temple/farmingTarget'; target: FarmingTarget }
   | { type: 'temple/progression'; patch: Partial<Progression> }
@@ -75,6 +83,7 @@ export type Action =
   | { type: 'ui/mode'; mode: Mode }
   | { type: 'ui/view'; view: ViewMode }
   | { type: 'ui/selectCard'; index: number | null }
+  | { type: 'ui/selectMedallion'; key: string | null }
   | { type: 'ui/selectCell'; cell: Point | null }
   | { type: 'ui/preview'; cell: Point | null }
   | { type: 'ui/autoAdvanceDone' }
@@ -83,7 +92,7 @@ export type Action =
   | { type: 'ui/message'; message: UiMessage | null }
 
 export function initialUi(): UiState {
-  return { mode: 'plan', view: 'diamond', selectedCard: null, selectedCell: null, preview: null, autoAdvance: false, brush: null, picker: null, message: null }
+  return { mode: 'plan', view: 'diamond', selectedCard: null, selectedMedallion: null, selectedCell: null, preview: null, autoAdvance: false, brush: null, picker: null, message: null }
 }
 
 export function createInitialState(temple?: TempleState | null, message?: UiMessage | null): AppState {
@@ -112,6 +121,9 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'card/setAll',
   'card/place',
   'card/placeMany',
+  'medallion/add',
+  'medallion/remove',
+  'medallion/place',
   'temple/progression',
   'temple/load',
   'temple/reset',
@@ -140,7 +152,7 @@ function travel(state: AppState, direction: 'undo' | 'redo'): AppState {
   return {
     temple: keepPreferences(target, state.temple),
     history,
-    ui: { ...state.ui, selectedCard: null, preview: null, autoAdvance: false, message: msg('info', direction === 'undo' ? 'Undone' : 'Redone') },
+    ui: { ...state.ui, selectedCard: null, selectedMedallion: null, preview: null, autoAdvance: false, message: msg('info', direction === 'undo' ? 'Undone' : 'Redone') },
   }
 }
 
@@ -153,6 +165,33 @@ export function reducer(state: AppState, action: Action): AppState {
     return { ...next, history: { past: [...state.history.past, state.temple].slice(-HISTORY_LIMIT), future: [] } }
   }
   return next
+}
+
+/**
+ * Puts a card's content on the grid; `rest` is the temple with that card (or medallion) already
+ * taken away. Legality lives in the rules engine only (architecture §1.4).
+ */
+function place(state: AppState, rest: TempleState, card: Card, x: number, y: number, what: string, confirm: boolean): AppState {
+  const verdict = checkPlacement(placementContext(state.temple), card, x, y)
+  const label = cellLabel(x, y)
+  if (!verdict.lenient.legal) {
+    const v = verdict.lenient.violations[0]
+    return { ...state, ui: { ...state.ui, message: msg('error', `Can't place at ${label}: ${v?.message ?? 'illegal'} (${v?.rule ?? '?'})`) } }
+  }
+  const applied = applyPlacement(rest, card, x, y)
+  const converted = applied.events.filter((e) => e.kind === 'converted').length
+  const unverified = !verdict.strict.legal
+  const text = unverified
+    ? `${what} at ${label} — unverified rule (${verdict.strict.violations[0]?.rule ?? '?'})`
+    : `${what} at ${label}${converted ? ` · ${converted} room converted` : ''}`
+  return setTemple(state, applied.state, {
+    selectedCard: null,
+    selectedMedallion: null,
+    selectedCell: { x, y },
+    preview: null,
+    autoAdvance: confirm && applied.state.cards.length > 0,
+    message: msg(unverified || applied.events.some((e) => e.kind === 'uncertain') ? 'warn' : 'info', text),
+  })
 }
 
 /** The Architect's Chamber is unique (GRID-7): placing it moves it. */
@@ -233,7 +272,7 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
         return setTemple(
           state,
           { ...cleared, cards: [...cleared.cards, code] },
-          { selectedCell: null, selectedCard: cleared.cards.length, preview: null, mode: 'plan', message: msg('info', `${label} back in hand — Ctrl+Z to undo`) },
+          { selectedCell: null, selectedCard: cleared.cards.length, selectedMedallion: null, preview: null, mode: 'plan', message: msg('info', `${label} back in hand — Ctrl+Z to undo`) },
         )
       }
       const why = !action.toHand ? '' : code ? ' (hand is full)' : ' (no matching card)'
@@ -242,13 +281,13 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
     case 'card/add': {
       if (temple.cards.length >= MAX_CARDS) return { ...state, ui: { ...ui, message: msg('warn', 'The console offers at most 6 Room Cards.') } }
       if (!parseCard(action.code)) return { ...state, ui: { ...ui, message: msg('error', `Unknown card "${action.code}".`) } }
-      return setTemple(state, { ...temple, cards: [...temple.cards, action.code] }, { picker: null, selectedCard: temple.cards.length })
+      return setTemple(state, { ...temple, cards: [...temple.cards, action.code] }, { picker: null, selectedCard: temple.cards.length, selectedMedallion: null })
     }
     case 'card/replace': {
       if (action.index < 0 || action.index >= temple.cards.length || !parseCard(action.code)) return state
       const cards = temple.cards.slice()
       cards[action.index] = action.code
-      return setTemple(state, { ...temple, cards }, { picker: null, selectedCard: action.index, preview: null })
+      return setTemple(state, { ...temple, cards }, { picker: null, selectedCard: action.index, selectedMedallion: null, preview: null })
     }
     case 'card/remove': {
       if (action.index < 0 || action.index >= temple.cards.length) return state
@@ -268,26 +307,28 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
       const code = temple.cards[action.index]
       const card = code === undefined ? null : parseCard(code)
       if (!card || !inGrid(action.x, action.y)) return state
-      // Legality lives in the rules engine only (architecture §1.4).
-      const verdict = checkPlacement(placementContext(temple), card, action.x, action.y)
-      const label = cellLabel(action.x, action.y)
-      if (!verdict.lenient.legal) {
-        const v = verdict.lenient.violations[0]
-        return { ...state, ui: { ...ui, message: msg('error', `Can't place at ${label}: ${v?.message ?? 'illegal'} (${v?.rule ?? '?'})`) } }
-      }
-      const applied = applyPlacement({ ...temple, cards: temple.cards.filter((_, i) => i !== action.index) }, card, action.x, action.y)
-      const converted = applied.events.filter((e) => e.kind === 'converted').length
-      const unverified = !verdict.strict.legal
-      const text = unverified
-        ? `Placed at ${label} — unverified rule (${verdict.strict.violations[0]?.rule ?? '?'})`
-        : `Placed at ${label}${converted ? ` · ${converted} room converted` : ''}`
-      return setTemple(state, applied.state, {
-        selectedCard: null,
-        selectedCell: { x: action.x, y: action.y },
-        preview: null,
-        autoAdvance: action.confirm === true && applied.state.cards.length > 0,
-        message: msg(unverified || applied.events.some((e) => e.kind === 'uncertain') ? 'warn' : 'info', text),
-      })
+      return place(state, { ...temple, cards: temple.cards.filter((_, i) => i !== action.index) }, card, action.x, action.y, 'Placed', action.confirm === true)
+    }
+    case 'medallion/place': {
+      const code = (temple.medallions[action.key] ?? 0) > 0 ? medallionCard(action.key) : null
+      const card = code ? parseCard(code) : null
+      if (!card || !inGrid(action.x, action.y)) return state
+      const rest = { ...temple, medallions: takeMedallion(temple.medallions, action.key) }
+      return place(state, rest, card, action.x, action.y, `Uromoti's Medallion: ${cardInGameName(card)} placed`, false)
+    }
+    case 'medallion/add': {
+      const m = parseMedallion(action.key)
+      if (!m) return { ...state, ui: { ...ui, message: msg('error', `Unknown medallion "${action.key}".`) } }
+      if (medallionTotal(temple.medallions) >= MAX_MEDALLIONS) return { ...state, ui: { ...ui, message: msg('warn', 'The console holds at most 6 medallions.') } }
+      // A room medallion is selected right away, like a new card: its best cell shows at once.
+      const select: Partial<UiState> = m.type === 'room' ? { selectedMedallion: action.key, selectedCard: null, preview: null } : {}
+      return setTemple(state, { ...temple, medallions: addMedallion(temple.medallions, action.key) }, { picker: null, ...select })
+    }
+    case 'medallion/remove': {
+      if ((temple.medallions[action.key] ?? 0) <= 0) return state
+      const medallions = takeMedallion(temple.medallions, action.key)
+      const gone = (medallions[action.key] ?? 0) === 0 && ui.selectedMedallion === action.key
+      return setTemple(state, { ...temple, medallions }, gone ? { selectedMedallion: null, preview: null } : {})
     }
     case 'card/placeMany': {
       let next = temple
@@ -305,6 +346,7 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
       const partial = placed.length < action.steps.length ? ` (stopped: step ${placed.length + 1} no longer fits)` : ''
       return setTemple(state, next, {
         selectedCard: null,
+        selectedMedallion: null,
         selectedCell: null,
         preview: null,
         message: msg(partial ? 'warn' : 'info', `Placed ${placed.length}: ${placed.join(', ')}${partial} — Ctrl+Z undoes all`),
@@ -337,19 +379,34 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
       }
     case 'temple/reset': {
       const fresh = createEmptyTemple()
+      // Medallions stay: in game they are kept from one temple to the next.
       return {
         ...state,
-        temple: { ...fresh, gameVersion: temple.gameVersion, atlasNotables: temple.atlasNotables, templeAreaLevel: temple.templeAreaLevel, objective: temple.objective, farmingTarget: temple.farmingTarget },
+        temple: {
+          ...fresh,
+          gameVersion: temple.gameVersion,
+          atlasNotables: temple.atlasNotables,
+          templeAreaLevel: temple.templeAreaLevel,
+          objective: temple.objective,
+          farmingTarget: temple.farmingTarget,
+          medallions: temple.medallions,
+        },
         ui: { ...initialUi(), mode: ui.mode, view: ui.view, message: msg('info', 'New empty temple — Ctrl+Z to undo') },
       }
     }
-    case 'ui/mode':
-      return { ...state, ui: { ...ui, mode: action.mode, selectedCard: action.mode === 'edit' ? null : ui.selectedCard } }
+    case 'ui/mode': {
+      const edit = action.mode === 'edit'
+      return { ...state, ui: { ...ui, mode: action.mode, selectedCard: edit ? null : ui.selectedCard, selectedMedallion: edit ? null : ui.selectedMedallion } }
+    }
     case 'ui/view':
       return { ...state, ui: { ...ui, view: action.view } }
     case 'ui/selectCard': {
       const index = action.index !== null && action.index >= 0 && action.index < temple.cards.length ? action.index : null
-      return { ...state, ui: { ...ui, selectedCard: index, preview: null, mode: index !== null ? 'plan' : ui.mode } }
+      return { ...state, ui: { ...ui, selectedCard: index, selectedMedallion: null, preview: null, mode: index !== null ? 'plan' : ui.mode } }
+    }
+    case 'ui/selectMedallion': {
+      const key = action.key !== null && (temple.medallions[action.key] ?? 0) > 0 && medallionCard(action.key) ? action.key : null
+      return { ...state, ui: { ...ui, selectedMedallion: key, selectedCard: null, preview: null, mode: key !== null ? 'plan' : ui.mode } }
     }
     case 'ui/selectCell':
       return { ...state, ui: { ...ui, selectedCell: action.cell } }

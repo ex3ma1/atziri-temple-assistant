@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type Dispatch } from 'react'
-import type { Action, PickerState } from '../state/store'
+import type { Action, CardPickerState } from '../state/store'
 import { CARD_ROOMS, RESTRICTED_ROOMS, searchRooms, type RoomDef } from '../domain/catalog'
 import { PATH_SHAPES, encodeCard, pathShapeLabel } from '../domain/cards'
 import { PathIcon, RoomIcon } from './Glyphs'
@@ -8,7 +8,7 @@ type Tab = 'path' | 'rooms' | 'restricted'
 type Era = 'all' | 'present_day' | 'incursion'
 
 interface Props {
-  picker: Exclude<PickerState, null>
+  picker: CardPickerState
   diamond: boolean
   dispatch: Dispatch<Action>
 }
@@ -106,7 +106,7 @@ export function CardPicker({ picker, diamond, dispatch }: Props) {
   )
 }
 
-function RoomRow({ room, onPick }: { room: RoomDef; onPick: () => void }) {
+export function RoomRow({ room, onPick }: { room: RoomDef; onPick: () => void }) {
   return (
     <li>
       <button className="room-row" onClick={onPick}>

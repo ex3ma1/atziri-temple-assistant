@@ -4,7 +4,7 @@ import type { Action } from '../state/store'
 import type { DerivedTemple } from '../engine/derive'
 import type { CandidateEval, Recommendation, RoutePreview, Tag } from '../optimizer/types'
 import { getRoom, type RoomDef } from '../domain/catalog'
-import { MAX_CARDS, cardForCell, parseCard } from '../domain/cards'
+import { MAX_CARDS, cardForCell, cardInGameName, parseCard } from '../domain/cards'
 import { cellLabel } from '../domain/coords'
 import { getCell } from '../domain/state'
 import { CONVERSIONS } from '../data/interactions'
@@ -21,7 +21,11 @@ interface Props {
   advice: readonly string[]
   shown: CandidateEval | null
   isPreview: boolean
-  selectedCard: number | null
+  /** What is being placed: a card from the hand or the room of an Uromoti's Medallion. */
+  code: string | undefined
+  /** Set when that is a medallion (placing it uses it up, MED-1). */
+  medallion?: boolean
+  onPlace: (x: number, y: number) => void
   selectedCell: Point | null
   dispatch: Dispatch<Action>
 }
@@ -39,8 +43,7 @@ export function Tags({ tags }: { tags: readonly Tag[] }) {
   )
 }
 
-export function RecommendationPanel({ temple, derived, recommendation: rec, route, phase, advice, shown, isPreview, selectedCard, selectedCell, dispatch }: Props) {
-  const code = selectedCard !== null ? temple.cards[selectedCard] : undefined
+export function RecommendationPanel({ temple, derived, recommendation: rec, route, phase, advice, shown, isPreview, code, medallion, onPlace, selectedCell, dispatch }: Props) {
   const card = code ? parseCard(code) : null
   const alternatives = rec ? [...(isPreview && rec.best ? [rec.best] : []), ...rec.alternatives, ...rec.unverified].filter((c) => !(shown && c.x === shown.x && c.y === shown.y)) : []
 
@@ -69,10 +72,16 @@ export function RecommendationPanel({ temple, derived, recommendation: rec, rout
         </div>
       )}
 
+      {card && medallion && (
+        <div className="muted small" title="The medallion adds the room shown on it; the app assumes it is placed by the same rules as a Room Card of that room.">
+          Uromoti's Medallion · {cardInGameName(card)} — placed like a Room Card (MED-1, unverified)
+        </div>
+      )}
+
       {card && rec && !shown && (
         <div className="rec weak">
-          <div className="rec-summary">No verified cell for this card</div>
-          <div className="muted small">You can keep it unplaced — unused cards are discarded.</div>
+          <div className="rec-summary">No verified cell for this {medallion ? 'room' : 'card'}</div>
+          <div className="muted small">{medallion ? 'Keep the medallion for later.' : 'You can keep it unplaced — unused cards are discarded.'}</div>
         </div>
       )}
 
@@ -90,11 +99,7 @@ export function RecommendationPanel({ temple, derived, recommendation: rec, rout
           </div>
 
           <div className="rec-actions">
-            <button
-              className="btn primary wide"
-              onClick={() => selectedCard !== null && dispatch({ type: 'card/place', index: selectedCard, x: shown.x, y: shown.y, confirm: true })}
-              title="Enter"
-            >
+            <button className="btn primary wide" onClick={() => onPlace(shown.x, shown.y)} title="Enter">
               Place at {cellLabel(shown.x, shown.y)} <kbd>Enter</kbd>
             </button>
             {isPreview && (
@@ -150,7 +155,7 @@ export function RecommendationPanel({ temple, derived, recommendation: rec, rout
               </ul>
             )}
             <p className="small muted">
-              Rules: {shown.ruleRefs.join(', ')}. {rec.label}
+              Rules: {[...shown.ruleRefs, ...(medallion ? ['MED-1'] : [])].join(', ')}. {rec.label}
             </p>
           </details>
         </div>

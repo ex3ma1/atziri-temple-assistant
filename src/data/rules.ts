@@ -49,6 +49,7 @@ export const RULES = {
   'TIER-12': { title: 'Transcendent Barracks gains +1 from power', confidence: 'A' },
   'TIER-12u': { title: 'Transcendent Barracks upgraded by Synthflesh Lab — sources conflict', confidence: 'D' },
   'TIER-14': { title: "Quipolatl's Medallion: +1 tier (cap with Transcendent Progress unverified)", confidence: 'C' },
+  'MED-1': { title: "Uromoti's Medallion adds the room shown on it; placed like a Room Card of that room (assumed)", confidence: 'C' },
   'CONV-1': { title: 'Garrison + Spymaster → Legion Barracks (T2)', confidence: 'A' },
   'CONV-2': { title: 'Garrison + Synthflesh Lab → Transcendent Barracks (T2)', confidence: 'A' },
   'CONV-3': { title: 'Legion Barracks + Synthflesh Lab → Transcendent Barracks', confidence: 'A' },

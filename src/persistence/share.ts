@@ -12,12 +12,14 @@ import { type ImportResult, parseTempleState } from './io'
  * Cell token: "<index>:<content><flags>"
  *   content  p<EXITS> | p? | <roomId> | (nothing for an empty Restricted slot)
  *   flags    @<tier>  +q (Quipolatl)  !c (completed)  #s (Restricted slot)
+ * Hand: `h` (card codes); medallions held: `m` (key → count).
  */
 
 interface CompactV1 {
   v: 1
   c: string[]
   h?: string[]
+  m?: Record<string, number>
   p?: number
   o?: 'f'
   t?: FarmingTarget
@@ -63,6 +65,7 @@ function fromBase64Url(code: string): string {
 export function encodeShare(temple: TempleState): string {
   const compact: CompactV1 = { v: 1, c: temple.grid.map(encodeCell).filter((t): t is string => t !== null) }
   if (temple.cards.length) compact.h = [...temple.cards]
+  if (Object.keys(temple.medallions).length) compact.m = { ...temple.medallions }
   let p = 0
   for (const [key, bit] of PROGRESSION_BITS) if (temple.progression[key]) p |= bit
   if (p) compact.p = p
@@ -117,6 +120,7 @@ export function decodeShare(code: string): ImportResult {
     atziriEndpoint: { x: 4, y: -1 },
     progression: Object.fromEntries(PROGRESSION_BITS.map(([key, bit]) => [key, (bits & bit) !== 0])),
     cards: Array.isArray(c.h) ? c.h : [],
+    medallions: c.m,
     templeAreaLevel: c.l,
     atlasNotables: Array.isArray(c.n) ? c.n : [],
     objective: c.o === 'f' ? 'farming' : 'boss_rush',

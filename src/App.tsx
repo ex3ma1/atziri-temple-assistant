@@ -6,7 +6,10 @@ import { parseCard } from './domain/cards'
 import { GRID_SIZE } from './domain/coords'
 import { deriveTemple } from './engine/derive'
 import { legalCells, placementContext } from './placement/legality'
-import { recommendCard, recommendHand } from './optimizer/recommend'
+import { recommendCard, recommendHand, recommendMedallions } from './optimizer/recommend'
+import { medallionCard } from './domain/medallions'
+import { MedallionsPanel } from './components/MedallionsPanel'
+import { MedallionPicker } from './components/MedallionPicker'
 import { PHASE_LABEL, bossContext, routePreview } from './optimizer/bossRush'
 import { WarningsPanel } from './components/WarningsPanel'
 import { Header } from './components/Header'
@@ -111,7 +114,15 @@ export default function App() {
   }, [ui.message])
 
   const derived = useMemo(() => deriveTemple(temple), [temple])
-  const selectedCode = ui.selectedCard !== null ? temple.cards[ui.selectedCard] : undefined
+  // What is being placed: a card from the hand, or the room of an Uromoti's Medallion (MED-1).
+  const selectedCode = ui.selectedCard !== null ? temple.cards[ui.selectedCard] : ui.selectedMedallion ? (medallionCard(ui.selectedMedallion) ?? undefined) : undefined
+  const placeSelected = useCallback(
+    (x: number, y: number, confirm: boolean) => {
+      if (ui.selectedCard !== null) dispatch({ type: 'card/place', index: ui.selectedCard, x, y, confirm })
+      else if (ui.selectedMedallion) dispatch({ type: 'medallion/place', key: ui.selectedMedallion, x, y })
+    },
+    [ui.selectedCard, ui.selectedMedallion],
+  )
   const legal = useMemo(() => {
     const card = selectedCode ? parseCard(selectedCode) : null
     if (!card || !planning) return null
@@ -123,8 +134,13 @@ export default function App() {
   const boss = useMemo(() => (temple.objective === 'boss_rush' ? bossContext(temple, derived) : null), [temple, derived])
   const route = boss ? routePreview(boss) : undefined
   const routeKeys = useMemo(() => new Set((route?.emptyCells ?? []).map((i) => `${i % GRID_SIZE},${Math.floor(i / GRID_SIZE)}`)), [route])
-  const rec = useMemo(() => (planning && selectedCode ? recommendCard(temple, selectedCode) : null), [planning, temple, selectedCode])
+  const fromMedallion = ui.selectedCard === null && ui.selectedMedallion !== null
+  const rec = useMemo(
+    () => (planning && selectedCode ? recommendCard(temple, selectedCode, fromMedallion ? 'medallion' : 'hand') : null),
+    [planning, temple, selectedCode, fromMedallion],
+  )
   const hand = useMemo(() => (planning ? recommendHand(temple) : []), [planning, temple])
+  const medallionHints = useMemo(() => (planning ? recommendMedallions(temple) : undefined), [planning, temple])
 
   const candidates = rec ? [rec.best, ...rec.alternatives, ...rec.unverified].filter((c) => c !== null) : []
   const previewed = ui.preview ? (candidates.find((c) => c.x === ui.preview!.x && c.y === ui.preview!.y) ?? null) : null
@@ -162,10 +178,10 @@ export default function App() {
         else setHandPlan(null)
         return
       }
-      if (e.key === 'Enter' && shown && ui.selectedCard !== null && planning) {
+      if (e.key === 'Enter' && shown && selectedCode !== undefined && planning) {
         e.preventDefault()
-        dispatch({ type: 'card/place', index: ui.selectedCard, x: shown.x, y: shown.y, confirm: true })
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && ui.selectedCard === null && getCell(temple, sel.x, sel.y).kind !== 'empty') {
+        placeSelected(shown.x, shown.y, true)
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && selectedCode === undefined && getCell(temple, sel.x, sel.y).kind !== 'empty') {
         e.preventDefault()
         dispatch(planning ? { type: 'cell/remove', x: sel.x, y: sel.y, toHand: true } : { type: 'cell/clear', x: sel.x, y: sel.y })
       } else if (e.key === 'Escape') {
@@ -177,9 +193,9 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [shown, ui.selectedCard, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, shotImport, planning, temple, activePlan, placePlan])
+  }, [shown, selectedCode, placeSelected, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, shotImport, planning, temple, activePlan, placePlan])
 
-  const armed = planning && ui.selectedCard !== null
+  const armed = planning && selectedCode !== undefined
   const painting = !planning && ui.brush !== null
   const onCellClick = useCallback(
     (x: number, y: number) => {
@@ -188,14 +204,14 @@ export default function App() {
         return
       }
       // A card goes onto empty cells only (PLACE-1); clicking a built tile shows it, with the option to take it off.
-      if (armed && ui.selectedCard !== null && getCell(temple, x, y).kind === 'empty') {
-        dispatch({ type: 'card/place', index: ui.selectedCard, x, y })
+      if (armed && getCell(temple, x, y).kind === 'empty') {
+        placeSelected(x, y, false)
         return
       }
       if (armed) dispatch({ type: 'ui/selectCard', index: null })
       dispatch({ type: 'ui/selectCell', cell: { x, y } })
     },
-    [planning, armed, ui.selectedCard, ui.brush, temple],
+    [planning, armed, placeSelected, ui.brush, temple],
   )
   const onCellContextMenu = useCallback((x: number, y: number) => dispatch({ type: 'cell/paint', x, y, brush: { kind: 'erase' } }), [])
   const built = useMemo(() => temple.grid.some((c) => c.kind !== 'empty'), [temple])
@@ -288,6 +304,7 @@ export default function App() {
               <BrushPalette brush={ui.brush} diamond={diamond} dispatch={dispatch} />
               <CellEditor temple={temple} derived={derived} cellPos={ui.selectedCell} dispatch={dispatch} />
               <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} onFromScreenshot={readCardsFromScreenshot} dispatch={dispatch} />
+              <MedallionsPanel medallions={temple.medallions} selected={ui.selectedMedallion} dispatch={dispatch} />
             </>
           ) : (
             <>
@@ -301,6 +318,7 @@ export default function App() {
                 onFromScreenshot={readCardsFromScreenshot}
                 dispatch={dispatch}
               />
+              <MedallionsPanel medallions={temple.medallions} selected={ui.selectedMedallion} hints={medallionHints} dispatch={dispatch} />
               {activePlan && <HandPlanPanel plan={activePlan} diamond={diamond} onPlace={placePlan} onCancel={() => setHandPlan(null)} />}
               <RecommendationPanel
                 temple={temple}
@@ -311,7 +329,9 @@ export default function App() {
                 advice={boss?.advice ?? []}
                 shown={shown}
                 isPreview={isPreview}
-                selectedCard={ui.selectedCard}
+                code={selectedCode}
+                medallion={fromMedallion}
+                onPlace={(x, y) => placeSelected(x, y, true)}
                 selectedCell={ui.selectedCell}
                 dispatch={dispatch}
               />
@@ -329,7 +349,8 @@ export default function App() {
         </a>
       </footer>
 
-      {ui.picker && <CardPicker picker={ui.picker} diamond={diamond} dispatch={dispatch} />}
+      {ui.picker &&
+        (ui.picker.purpose === 'medallion' ? <MedallionPicker dispatch={dispatch} /> : <CardPicker picker={ui.picker} diamond={diamond} dispatch={dispatch} />)}
       {templesOpen && <TemplesDialog temple={temple} onClose={() => setTemplesOpen(false)} dispatch={dispatch} />}
       {shotImport && <ScreenshotImport blob={shotImport.blob} mode={shotImport.mode} temple={temple} view={ui.view} onClose={() => setShotImport(null)} dispatch={dispatch} />}
       {ui.message && (

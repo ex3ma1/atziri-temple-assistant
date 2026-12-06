@@ -2,6 +2,7 @@ import type { TempleState } from '../domain/types'
 import { cellIndex, cellLabel } from '../domain/coords'
 import { DATA_PATCH } from '../domain/catalog'
 import { parseCard } from '../domain/cards'
+import { medallionCard } from '../domain/medallions'
 import { checkPlacement, placementContext } from '../placement/legality'
 import { deriveTemple } from '../engine/derive'
 import { bossContext, evalBossRush, routePreview } from './bossRush'
@@ -20,7 +21,7 @@ function sortEvals(list: CandidateEval[]): CandidateEval[] {
  * Best-next-move for one card (docs/architecture.md §7): every strict-legal cell is simulated
  * with the rules engine and ranked by the objective; nothing is guessed.
  */
-export function recommendCard(state: TempleState, code: string): Recommendation | null {
+export function recommendCard(state: TempleState, code: string, from: 'hand' | 'medallion' = 'hand'): Recommendation | null {
   const card = parseCard(code)
   if (!card) return null
   const base = deriveTemple(state)
@@ -69,7 +70,13 @@ export function recommendCard(state: TempleState, code: string): Recommendation 
   }
 
   const advice = [...(boss?.advice ?? [])]
-  if (best && !best.beneficial) advice.push('This card brings little for the current goal. Unused cards are discarded when you run the temple (CARD-1), but at least one card must be placed (CARD-7).')
+  if (best && !best.beneficial) {
+    advice.push(
+      from === 'medallion'
+        ? 'This room brings little for the current goal right now — you can keep the medallion unused.'
+        : 'This card brings little for the current goal. Unused cards are discarded when you run the temple (CARD-1), but at least one card must be placed (CARD-7).',
+    )
+  }
   if (!best && lenient.length > 0) advice.push(`${lenient.length} cell(s) would be legal only under unverified rules — check in game before relying on them.`)
 
   const objective = state.objective === 'boss_rush' ? 'Boss Rush' : `Farming (${state.farmingTarget.replace('_', ' ')})`
@@ -100,6 +107,24 @@ export interface HandHint {
   beneficial: boolean
   summary: string
   star: boolean
+}
+
+export interface MedallionHint {
+  cell: string | null
+  beneficial: boolean
+  summary: string
+}
+
+/** Best move of each kind of Uromoti's Medallion held (placed like a Room Card, MED-1), by medallion key. */
+export function recommendMedallions(state: TempleState): Map<string, MedallionHint> {
+  const out = new Map<string, MedallionHint>()
+  for (const key of Object.keys(state.medallions)) {
+    const code = medallionCard(key)
+    if (!code) continue
+    const b = recommendCard(state, code, 'medallion')?.best ?? null
+    out.set(key, { cell: b ? cellLabel(b.x, b.y) : null, beneficial: b?.beneficial ?? false, summary: b ? b.summary : 'no verified cell' })
+  }
+  return out
 }
 
 /** "Which card first?" — the best move of every card, with the most valuable one starred. */

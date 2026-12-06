@@ -3,6 +3,7 @@ import { CELL_COUNT, DIRS, GRID_SIZE, cellIndex, cellLabel, inGrid } from '../do
 import { DATA_PATCH, getRoom } from '../domain/catalog'
 import { isValidPathShape, normalizeExits, parseCard } from '../domain/cards'
 import { createEmptyTemple, emptyCell, kindForRoom, syncDerivedFields } from '../domain/state'
+import { MAX_MEDALLIONS, parseMedallion } from '../domain/medallions'
 
 export type ImportResult =
   | { ok: true; state: TempleState; warnings: string[] }
@@ -131,6 +132,22 @@ export function parseTempleState(raw: unknown): ImportResult {
     if (cards.length > 6) errors.push('At most 6 Room Cards are allowed.')
   }
 
+  // Medallions are secondary: a bad entry is skipped with a warning instead of failing the import.
+  const medallions: Record<string, number> = {}
+  if (isObj(raw.medallions)) {
+    let total = 0
+    for (const [key, n] of Object.entries(raw.medallions)) {
+      if (!parseMedallion(key)) warnings.push(`Unknown medallion ${JSON.stringify(key)} skipped.`)
+      else if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) warnings.push(`Medallion ${key}: count must be a whole number ≥ 1 — skipped.`)
+      else {
+        const take = Math.min(n, MAX_MEDALLIONS - total)
+        if (take < n) warnings.push(`At most ${MAX_MEDALLIONS} medallions — ${n - take} × ${key} dropped.`)
+        if (take > 0) medallions[key] = take
+        total += take
+      }
+    }
+  } else if (raw.medallions !== undefined) warnings.push('"medallions" must be an object — ignored.')
+
   if (errors.length > 0) return { ok: false, errors }
 
   const prog = isObj(raw.progression) ? raw.progression : {}
@@ -146,9 +163,7 @@ export function parseTempleState(raw: unknown): ImportResult {
       atziriUnlocked: prog.atziriUnlocked === true,
     },
     cards,
-    medallions: isObj(raw.medallions)
-      ? Object.fromEntries(Object.entries(raw.medallions).filter((e): e is [string, number] => typeof e[1] === 'number'))
-      : {},
+    medallions,
     energisedCrystals: typeof raw.energisedCrystals === 'number' ? raw.energisedCrystals : undefined,
     templeAreaLevel: typeof raw.templeAreaLevel === 'number' ? raw.templeAreaLevel : undefined,
     atlasNotables: Array.isArray(raw.atlasNotables) ? raw.atlasNotables.filter((s): s is string => typeof s === 'string') : [],

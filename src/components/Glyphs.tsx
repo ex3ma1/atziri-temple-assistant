@@ -101,6 +101,18 @@ export function roomImageUrl(roomId: string): string {
   return `${import.meta.env.BASE_URL}rooms/${roomId}.webp`
 }
 
+/** A medallion without a room: gold diamond with the deity's initial. */
+export function MedallionGlyph({ letter, size = 36 }: { letter: string; size?: number }) {
+  return (
+    <svg className="glyph" width={size} height={size} viewBox="0 0 40 40" aria-hidden>
+      <path d="M20 3 L37 20 L20 37 L3 20 Z" className="medallion-glyph" />
+      <text x="20" y="25.5" textAnchor="middle" className="medallion-glyph-text">
+        {letter}
+      </text>
+    </svg>
+  )
+}
+
 /** Room badge for HTML contexts. */
 export function RoomIcon({ roomId, size = 36, tier }: { roomId: string; size?: number; tier?: number }) {
   return (

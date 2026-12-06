@@ -484,6 +484,29 @@ code {
   justify-content: center;
   padding-right: 4px;
 }
+.room-card.medallion {
+  background: linear-gradient(180deg, #1d1a13, var(--panel-2));
+}
+.room-card.medallion.info .room-card-main {
+  cursor: default;
+}
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.medallion-glyph {
+  fill: #1f1b12;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.medallion-glyph-text {
+  fill: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+}
 
 .glyph {
   flex: none;
