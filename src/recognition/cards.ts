@@ -4,6 +4,7 @@ import { parseCard } from '../domain/cards'
 import type { IconTemplate, RgbaImage } from './image'
 import type { BoardFit } from './locate'
 import { matchIcon } from './console'
+import { COARSE_MIN, type Diamond, coarseFrame, coarseOffsets, frameAt as frameAtOf, frameScore as frameScoreOf, gold, goldPlane } from './frames'
 
 /**
  * The Room Cards (up to six) on the left of the Temple Console. Each card is a gold diamond frame
@@ -26,123 +27,19 @@ export interface CardColumn {
   s: number
 }
 
-const HALF_W = 58
-const HALF_H = 51
+export const CARD_DIAMOND: Diamond = { halfW: 58, halfH: 51 }
+const HALF_W = CARD_DIAMOND.halfW
+const HALF_H = CARD_DIAMOND.halfH
 const STEP = 112.4
-/** Mean gold on the frame outline minus just inside/outside it, per card (real cards: 43–54). */
-export const CARD_FRAME_MIN = 12
-/** Coarse search (8 outline points, up to 2 px off): real cards still score ≥ 13, background ~0. */
-const COARSE_MIN = 6
-/** Weakest edge of a frame: real cards 40–48; half of a bigger diamond has two edges at ~0. */
-const EDGE_MIN = 15
 /** A gold wall crossing a corridor diagonal (open corridors measure 6–10, walls 40–48). */
 const WALL_GOLD = 24
 const CARD_HALVES = [0.28, 0.33, 0.38, 0.43, 0.48]
 /** Room cards match at 0.83–0.91; the bare corridor drawing of a Path card can reach ~0.6 against some icon. */
 const CARD_ROOM_MIN = 0.7
 
-/** Gold-ness plane ((R+G)/2 − B) per image, computed once: frame searches sample it a lot. */
-const goldPlanes = new WeakMap<RgbaImage, Float32Array>()
-
-function goldPlane(img: RgbaImage): Float32Array {
-  let p = goldPlanes.get(img)
-  if (!p) {
-    p = new Float32Array(img.width * img.height)
-    const d = img.data
-    for (let i = 0; i < p.length; i++) p[i] = (d[i * 4]! + d[i * 4 + 1]!) / 2 - d[i * 4 + 2]!
-    goldPlanes.set(img, p)
-  }
-  return p
-}
-
-function gold(img: RgbaImage, x: number, y: number, p = goldPlane(img)): number {
-  const w = img.width
-  const x0 = Math.min(Math.max(Math.floor(x), 0), w - 2)
-  const y0 = Math.min(Math.max(Math.floor(y), 0), img.height - 2)
-  const fx = Math.min(Math.max(x - x0, 0), 1)
-  const fy = Math.min(Math.max(y - y0, 0), 1)
-  const o = y0 * w + x0
-  return (p[o]! * (1 - fx) + p[o + 1]! * fx) * (1 - fy) + (p[o + w]! * (1 - fx) + p[o + w + 1]! * fx) * fy
-}
-
-/** Coarse outline points: the corners and edge midpoints, in half-axes. */
-const COARSE_POINTS: ReadonlyArray<readonly [number, number]> = [
-  [1, 0],
-  [0.5, 0.5],
-  [0, 1],
-  [-0.5, 0.5],
-  [-1, 0],
-  [-0.5, -0.5],
-  [0, -1],
-  [0.5, -0.5],
-]
-/** Per point: three radii on the line, then just inside and just outside it. */
-const COARSE_RADII = [0.96, 1, 1.04, 0.82, 1.18]
-
-/**
- * The coarse search samples nearest pixels at offsets fixed per scale, so each is one array read:
- * offsets into the gold plane of a frame centred at a pixel at least (mx, my) from the edges.
- */
-function coarseOffsets(width: number, s: number): { offs: Int32Array; mx: number; my: number } {
-  const offs = new Int32Array(COARSE_POINTS.length * COARSE_RADII.length)
-  let k = 0
-  for (const [u, v] of COARSE_POINTS) for (const r of COARSE_RADII) offs[k++] = Math.round(v * HALF_H * s * r) * width + Math.round(u * HALF_W * s * r)
-  return { offs, mx: Math.ceil(1.18 * HALF_W * s) + 1, my: Math.ceil(1.18 * HALF_H * s) + 1 }
-}
-
-/** Cheap frame score for the coarse search (8 points, nearest pixels); same scale as `frameParts().mean`. */
-function coarseFrame(p: Float32Array, base: number, offs: Int32Array): number {
-  let sum = 0
-  for (let k = 0; k < offs.length; k += 5) {
-    const a = p[base + offs[k]!]!
-    const b = p[base + offs[k + 1]!]!
-    const c = p[base + offs[k + 2]!]!
-    const on = a > b ? (a > c ? a : c) : b > c ? b : c
-    sum += on - (p[base + offs[k + 3]!]! + p[base + offs[k + 4]!]!) * 0.5
-  }
-  return sum / COARSE_POINTS.length
-}
-
-/**
- * Gold on the diamond outline minus just inside/outside it: the mean over the outline, and the
- * weakest of the four edges (a real frame is gold all round; half of a bigger diamond is not).
- */
-export function frameParts(img: RgbaImage, cx: number, cy: number, s: number, n = 24): { mean: number; minEdge: number } {
-  const p = goldPlane(img)
-  const a = HALF_W * s
-  const b = HALF_H * s
-  const corners: Array<[number, number]> = [
-    [a, 0],
-    [0, b],
-    [-a, 0],
-    [0, -b],
-  ]
-  const edges = [0, 0, 0, 0]
-  for (let k = 0; k < n; k++) {
-    const t = (k / n) * 4
-    const e = Math.floor(t)
-    const f = t - e
-    const [x0, y0] = corners[e]!
-    const [x1, y1] = corners[(e + 1) % 4]!
-    const px = x0 + (x1 - x0) * f
-    const py = y0 + (y1 - y0) * f
-    // The frame is a ~2 px line: take the best of three radii so a slightly-off position still finds it.
-    const on = Math.max(gold(img, cx + px * 0.96, cy + py * 0.96, p), gold(img, cx + px, cy + py, p), gold(img, cx + px * 1.04, cy + py * 1.04, p))
-    const off = (gold(img, cx + px * 0.82, cy + py * 0.82, p) + gold(img, cx + px * 1.18, cy + py * 1.18, p)) / 2
-    edges[e]! += on - off
-  }
-  return { mean: (edges[0]! + edges[1]! + edges[2]! + edges[3]!) / n, minEdge: (Math.min(...edges) * 4) / n }
-}
-
-function frameScore(img: RgbaImage, cx: number, cy: number, s: number): number {
-  return frameParts(img, cx, cy, s).mean
-}
-
+const frameScore = (img: RgbaImage, cx: number, cy: number, s: number) => frameScoreOf(img, cx, cy, s, CARD_DIAMOND)
 /** Is there a card frame at this slot? */
-function frameAt(img: RgbaImage, cx: number, cy: number, s: number): boolean {
-  const p = frameParts(img, cx, cy, s)
-  return p.mean >= CARD_FRAME_MIN && p.minEdge >= EDGE_MIN
-}
+const frameAt = (img: RgbaImage, cx: number, cy: number, s: number) => frameAtOf(img, cx, cy, s, CARD_DIAMOND)
 
 /** Does card slot i of a column at (x, y0) lie inside the image? */
 function slotInside(img: RgbaImage, x: number, y0: number, s: number, i: number): boolean {
@@ -206,7 +103,7 @@ export function findCardColumn(img: RgbaImage): CardColumn | null {
   const W = img.width
   const top: Place[] = []
   for (let s = sMin; s <= sMax; s *= 1.04) {
-    const { offs, mx, my } = coarseOffsets(W, s)
+    const { offs, mx, my } = coarseOffsets(W, s, CARD_DIAMOND)
     const yEnd = img.height - 1 - my
     for (let y = my; y <= yEnd; y += 4 * s) {
       const yi = Math.round(y)

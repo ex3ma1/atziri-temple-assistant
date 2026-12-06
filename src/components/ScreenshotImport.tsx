@@ -3,9 +3,12 @@ import type { TempleState } from '../domain/types'
 import type { Action, ViewMode } from '../state/store'
 import { deriveTemple } from '../engine/derive'
 import { type GeometryAdjust, NO_ADJUST, type Recognition, cellCorners, recognizeConsole, scoreCell } from '../recognition/console'
-import { type CardColumn, type CardGuess, cardCodes, frameParts } from '../recognition/cards'
+import { CARD_DIAMOND, type CardColumn, type CardGuess, cardCodes } from '../recognition/cards'
+import { type Diamond, frameParts } from '../recognition/frames'
 import { type Scan, scanScreenshot } from '../recognition/scan'
-import { PathIcon, RoomIcon } from './Glyphs'
+import { MEDALLION_DIAMOND, medallionRecord, slotCentre } from '../recognition/medallionPanel'
+import { medallionLabel, medallionName, medallionTotal, parseMedallion } from '../domain/medallions'
+import { MedallionGlyph, PathIcon, RoomIcon } from './Glyphs'
 import { getRoom } from '../domain/catalog'
 import { type Screenshot, imageFromTransfer, loadTemplates, screenshotFromBlob } from '../recognition/browser'
 import { CHECK_BELOW, draftTemple } from '../recognition/draft'
@@ -14,8 +17,8 @@ import { TempleGrid } from './TempleGrid'
 
 interface Props {
   blob: Blob | null
-  /** Opened from the Room Cards panel: only the hand is replaced by default. */
-  mode: 'temple' | 'cards'
+  /** Opened from the Room Cards / Medallions panel: by default only that part is replaced. */
+  mode: 'temple' | 'cards' | 'medallions'
   temple: TempleState
   view: ViewMode
   onClose: () => void
@@ -34,7 +37,9 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
   const [error, setError] = useState<string | null>(null)
   const [learned, setLearned] = useState(() => learnedCount())
   const [hand, setHand] = useState<{ column: CardColumn; cards: CardGuess[] } | null>(null)
-  const [useHand, setUseHand] = useState(true)
+  const [useHand, setUseHand] = useState(mode !== 'medallions')
+  const [medals, setMedals] = useState<Scan['medallions']>(null)
+  const [useMedals, setUseMedals] = useState(mode !== 'cards')
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -93,16 +98,18 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
         if (!alive) return
         const t0 = performance.now()
         if (scanRef.current?.shot !== shot) scanRef.current = { shot, scan: scanScreenshot(shot.data, templates, mode) }
-        const { fit, hand: read, grid } = scanRef.current.scan
+        const { fit, hand: read, medallions: readMedals, grid } = scanRef.current.scan
         const t1 = performance.now()
         const r = grid ? recognizeConsole(shot.data, templates, adjust, fit) : null
         setHand(read)
+        setMedals(readMedals)
         if (import.meta.env.DEV) {
           const w = window as unknown as Record<string, unknown>
           w.__timing = { scan: Math.round(t1 - t0), grid: Math.round(performance.now() - t1) }
-          w.__frame = (x: number, y: number, s: number, n?: number) => frameParts(shot.data, x, y, s, n)
+          w.__frame = (x: number, y: number, s: number, shape: Diamond = CARD_DIAMOND) => frameParts(shot.data, x, y, s, shape)
           w.__shot = shot.data
           w.__cards = read
+          w.__medallions = readMedals
           w.__recognition = r
           w.__scoreCell = (x: number, y: number) => scoreCell(shot.data, templates, x, y, adjust, fit)
         }
@@ -118,7 +125,14 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
 
   const handCodes = hand ? cardCodes(hand.cards) : []
   const takeCards = useHand && handCodes.length > 0
-  const draft = useMemo(() => (result ? draftTemple(result, temple, takeCards ? handCodes : null) : null), [result, temple, takeCards, handCodes.join('|')])
+  const medalRecord = useMemo(() => (medals ? medallionRecord(medals.slots) : {}), [medals])
+  const medalCount = medallionTotal(medalRecord)
+  const medalUnknown = medals ? medals.slots.filter((m) => m.kind === 'unknown').length : 0
+  const takeMedals = useMedals && medalCount > 0
+  const draft = useMemo(
+    () => (result ? draftTemple(result, temple, takeCards ? handCodes : null, takeMedals ? medalRecord : null) : null),
+    [result, temple, takeCards, handCodes.join('|'), takeMedals, medalRecord],
+  )
   const preview = draft?.result.ok ? draft.result.state : null
   const derived = useMemo(() => (preview ? deriveTemple(preview) : null), [preview])
   const checkKeys = useMemo(() => new Set(result ? result.cells.filter((c) => c.confidence < CHECK_BELOW).map((c) => key(c.x, c.y)) : []), [result])
@@ -130,18 +144,20 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
   // The grid is read only when the board was found or the capture is full-screen 16:9 (default layout).
   const gridAvailable = !!result
   const applyGrid = useGrid && gridAvailable && !!draft?.result.ok
-  const title = mode === 'cards' ? 'Read Room Cards from screenshot' : 'Read temple from screenshot'
+  const title = mode === 'cards' ? 'Read Room Cards from screenshot' : mode === 'medallions' ? 'Read Medallions from screenshot' : 'Read temple from screenshot'
+  const pieces = [takeCards ? 'cards' : '', takeMedals ? 'medallions' : ''].filter(Boolean)
+  const applyLabel = applyGrid ? ['Use temple', ...pieces].join(' + ').replace(/^Use temple$/, 'Use this temple') : pieces.length > 0 ? `Use ${pieces.join(' + ')}` : 'Use'
 
   const apply = () => {
     if (applyGrid && draft?.result.ok && result) {
       rememberImport(result)
-      const cardsNote = takeCards ? ` + ${handCodes.length} cards` : ''
+      const extra = [takeCards ? `${handCodes.length} cards` : '', takeMedals ? `${medalCount} medallions` : ''].filter(Boolean).map((p) => ` + ${p}`).join('')
       const note = draft.check.length
-        ? `Read from screenshot${cardsNote} · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}`
-        : `Read from screenshot${cardsNote}`
+        ? `Read from screenshot${extra} · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}`
+        : `Read from screenshot${extra}`
       dispatch({ type: 'temple/load', temple: draft.result.state, note })
-    } else if (takeCards) {
-      dispatch({ type: 'card/setAll', codes: handCodes, note: `Hand from screenshot: ${handCodes.length} cards` })
+    } else if (takeCards || takeMedals) {
+      dispatch({ type: 'pieces/set', cards: takeCards ? handCodes : undefined, medallions: takeMedals ? medalRecord : undefined, note: 'From screenshot' })
     } else return
     onClose()
   }
@@ -172,10 +188,20 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
 
         {!shot ? (
           <button className="drop-zone" onClick={() => fileRef.current?.click()}>
-            <strong>{mode === 'cards' ? 'Paste a screenshot with the Room Cards (Ctrl+V)' : 'Paste a Temple Console screenshot (Ctrl+V)'}</strong>
+            <strong>
+              {mode === 'cards'
+                ? 'Paste a screenshot with the Room Cards (Ctrl+V)'
+                : mode === 'medallions'
+                  ? 'Paste a screenshot with the Medallions (Ctrl+V)'
+                  : 'Paste a Temple Console screenshot (Ctrl+V)'}
+            </strong>
             <span className="muted small">or drop it here · or click to choose a file</span>
             <span className="muted small">
-              {mode === 'cards' ? 'Full screen, or just the card column on the left of the console.' : 'Full screen or just the board, console open, mouse away from the grid.'}
+              {mode === 'cards'
+                ? 'Full screen, or just the card column on the left of the console.'
+                : mode === 'medallions'
+                  ? 'Full screen, or just the Medallions panel on the right of the console.'
+                  : 'Full screen (board, cards and medallions are read at once) or just the board; mouse away from the grid.'}
             </span>
           </button>
         ) : (
@@ -202,6 +228,15 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
                     const low = c.kind === 'unknown' || c.confidence < CHECK_BELOW
                     return <polygon key={`card-${i}`} points={pts} className={`ov ${low ? 'check' : c.kind}`} />
                   })}
+                  {medals?.slots.map((m, i) => {
+                    if (m.kind === 'none') return null
+                    const [x, y] = slotCentre(medals.grid, i)
+                    const { halfW, halfH } = MEDALLION_DIAMOND
+                    const s = medals.grid.s
+                    const pts = `${x + halfW * s},${y} ${x},${y + halfH * s} ${x - halfW * s},${y} ${x},${y - halfH * s}`
+                    const low = m.kind === 'unknown' || m.confidence < CHECK_BELOW
+                    return <polygon key={`medallion-${i}`} points={pts} className={`ov ${low ? 'check' : 'room'}`} />
+                  })}
                 </svg>
               )}
             </div>
@@ -220,7 +255,10 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
             {busy ? (
               <span className="muted">Reading…</span>
             ) : !counts ? (
-              <span className="muted small">{hand ? 'No temple board on this screenshot — only the cards are read.' : 'No temple board on this screenshot.'}</span>
+              <span className="muted small">
+                No temple board on this screenshot
+                {hand || medals ? ` — only the ${[hand ? 'cards' : '', medals ? 'medallions' : ''].filter(Boolean).join(' and ')} are read.` : '.'}
+              </span>
             ) : (
               <span>
                 <label className="check small inline-check">
@@ -263,9 +301,37 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
               </div>
             </div>
           ) : (
-            <p className={`small ${mode === 'cards' ? 'warn-text' : 'muted'}`}>
-              {mode === 'cards' ? 'No Room Cards found — include the card column from the left of the console.' : 'Room Cards panel is not on the screenshot — your hand stays as it is.'}
-            </p>
+            mode !== 'medallions' && (
+              <p className={`small ${mode === 'cards' ? 'warn-text' : 'muted'}`}>
+                {mode === 'cards' ? 'No Room Cards found — include the card column from the left of the console.' : 'Room Cards panel is not on the screenshot — your hand stays as it is.'}
+              </p>
+            )
+          )
+        )}
+        {shot && !busy && (
+          medals ? (
+            <div className="shot-cards">
+              <label className="check small">
+                <input type="checkbox" checked={useMedals} disabled={medalCount === 0} onChange={(e) => setUseMedals(e.target.checked)} />
+                Medallions ({medalCount}):
+              </label>
+              <div className="shot-card-row">
+                {medals.slots.map((m, i) => {
+                  if (m.kind === 'none') return null
+                  const parsed = m.kind === 'medallion' ? parseMedallion(m.key) : null
+                  const low = !parsed || (m.kind === 'medallion' && m.confidence < CHECK_BELOW)
+                  const name = parsed ? `${medallionName(parsed)}${parsed.type === 'room' ? ` · ${medallionLabel(parsed)}` : ''}` : 'Not recognised — add it by hand (Medallions → + Add)'
+                  return (
+                    <span key={i} className={`shot-card ${low ? 'check' : ''}`} title={name}>
+                      {parsed?.type === 'room' ? <RoomIcon roomId={parsed.roomId} size={30} /> : parsed ? <MedallionGlyph letter={medallionLabel(parsed).charAt(0)} size={30} /> : '?'}
+                    </span>
+                  )
+                })}
+              </div>
+              {medalUnknown > 0 && <span className="muted small">{medalUnknown} not recognised — add by hand</span>}
+            </div>
+          ) : (
+            mode === 'medallions' && <p className="small warn-text">No Medallions found — include the Medallions panel from the right of the console.</p>
           )
         )}
         {shot && useGrid && gridAvailable && (
@@ -331,8 +397,8 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
             }}
           />
           {shot && (
-            <button className="btn primary new-temple" disabled={busy || !(applyGrid || takeCards)} onClick={apply} title="Apply what is ticked (Ctrl+Z undoes)">
-              {applyGrid ? (takeCards ? 'Use temple + cards' : 'Use this temple') : 'Use these cards'}
+            <button className="btn primary new-temple" disabled={busy || !(applyGrid || takeCards || takeMedals)} onClick={apply} title="Apply what is ticked (Ctrl+Z undoes)">
+              {applyLabel}
             </button>
           )}
         </div>

@@ -46,7 +46,7 @@ export default function App() {
   const [showLegend, setShowLegend] = useState(false)
   const [templesOpen, setTemplesOpen] = useState(false)
   /** Screenshot import dialog: null = closed; blob = image pasted before opening. */
-  const [shotImport, setShotImport] = useState<{ blob: Blob | null; mode: 'temple' | 'cards' } | null>(null)
+  const [shotImport, setShotImport] = useState<{ blob: Blob | null; mode: 'temple' | 'cards' | 'medallions' } | null>(null)
   const { temple, ui, history } = state
   // Whole-hand plan; only valid for the exact temple it was computed on.
   const [handPlan, setHandPlan] = useState<{ temple: TempleState; plan: HandPlan } | null>(null)
@@ -64,6 +64,7 @@ export default function App() {
     }, 30)
   }, [temple])
   const readCardsFromScreenshot = useCallback(() => setShotImport({ blob: null, mode: 'cards' }), [])
+  const readMedallionsFromScreenshot = useCallback(() => setShotImport({ blob: null, mode: 'medallions' }), [])
   const placePlan = useCallback(() => {
     if (!activePlan) return
     dispatch({ type: 'card/placeMany', steps: activePlan.steps.map(({ code, x, y }) => ({ code, x, y })) })
@@ -304,7 +305,7 @@ export default function App() {
               <BrushPalette brush={ui.brush} diamond={diamond} dispatch={dispatch} />
               <CellEditor temple={temple} derived={derived} cellPos={ui.selectedCell} dispatch={dispatch} />
               <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} onFromScreenshot={readCardsFromScreenshot} dispatch={dispatch} />
-              <MedallionsPanel medallions={temple.medallions} selected={ui.selectedMedallion} dispatch={dispatch} />
+              <MedallionsPanel medallions={temple.medallions} selected={ui.selectedMedallion} onFromScreenshot={readMedallionsFromScreenshot} dispatch={dispatch} />
             </>
           ) : (
             <>
@@ -318,7 +319,13 @@ export default function App() {
                 onFromScreenshot={readCardsFromScreenshot}
                 dispatch={dispatch}
               />
-              <MedallionsPanel medallions={temple.medallions} selected={ui.selectedMedallion} hints={medallionHints} dispatch={dispatch} />
+              <MedallionsPanel
+                medallions={temple.medallions}
+                selected={ui.selectedMedallion}
+                hints={medallionHints}
+                onFromScreenshot={readMedallionsFromScreenshot}
+                dispatch={dispatch}
+              />
               {activePlan && <HandPlanPanel plan={activePlan} diamond={diamond} onPlace={placePlan} onCancel={() => setHandPlan(null)} />}
               <RecommendationPanel
                 temple={temple}

@@ -63,8 +63,8 @@ export type Action =
   | { type: 'card/replace'; index: number; code: string }
   | { type: 'card/remove'; index: number }
   | { type: 'card/clearAll' }
-  /** Replace the whole hand (e.g. read from a screenshot); unknown codes are skipped. */
-  | { type: 'card/setAll'; codes: string[]; note?: string }
+  /** Replace the hand and/or the medallions held (e.g. read from a screenshot) in one step; unknown entries are skipped. */
+  | { type: 'pieces/set'; cards?: string[]; medallions?: Record<string, number>; note?: string }
   | { type: 'card/place'; index: number; x: number; y: number; confirm?: boolean }
   /** A whole planned hand in one go — one history entry, so one Ctrl+Z undoes it. */
   | { type: 'card/placeMany'; steps: Array<{ code: string; x: number; y: number }> }
@@ -118,7 +118,7 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'card/replace',
   'card/remove',
   'card/clearAll',
-  'card/setAll',
+  'pieces/set',
   'card/place',
   'card/placeMany',
   'medallion/add',
@@ -298,10 +298,18 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
     }
     case 'card/clearAll':
       return setTemple(state, { ...temple, cards: [] }, { selectedCard: null })
-    case 'card/setAll': {
-      const cards = action.codes.filter((c) => parseCard(c) !== null).slice(0, MAX_CARDS)
-      if (cards.length === 0) return { ...state, ui: { ...ui, message: msg('warn', 'No Room Cards to set.') } }
-      return setTemple(state, { ...temple, cards }, { selectedCard: null, preview: null, message: msg('info', `${action.note ?? `Hand: ${cards.length} cards`} — Ctrl+Z to undo`) })
+    case 'pieces/set': {
+      const cards = action.cards?.filter((c) => parseCard(c) !== null).slice(0, MAX_CARDS) ?? []
+      let medallions: Record<string, number> = {}
+      for (const [key, n] of Object.entries(action.medallions ?? {})) {
+        if (!parseMedallion(key)) continue
+        for (let i = 0; i < n && medallionTotal(medallions) < MAX_MEDALLIONS; i++) medallions = addMedallion(medallions, key)
+      }
+      const anyMedallion = Object.keys(medallions).length > 0
+      if (cards.length === 0 && !anyMedallion) return { ...state, ui: { ...ui, message: msg('warn', 'Nothing to set.') } }
+      const next = { ...temple, ...(cards.length > 0 ? { cards } : {}), ...(anyMedallion ? { medallions } : {}) }
+      const what = [cards.length > 0 ? `${cards.length} cards` : '', anyMedallion ? `${medallionTotal(medallions)} medallions` : ''].filter(Boolean).join(' + ')
+      return setTemple(state, next, { selectedCard: null, selectedMedallion: null, preview: null, message: msg('info', `${action.note ?? 'Set'}: ${what} — Ctrl+Z to undo`) })
     }
     case 'card/place': {
       const code = temple.cards[action.index]

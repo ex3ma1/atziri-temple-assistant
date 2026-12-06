@@ -9,6 +9,8 @@ interface Props {
   selected: string | null
   /** Plan mode: best move of each Uromoti's Medallion. */
   hints?: ReadonlyMap<string, MedallionHint>
+  /** Opens the screenshot reader for the medallions. */
+  onFromScreenshot?: () => void
   dispatch: Dispatch<Action>
 }
 
@@ -16,7 +18,7 @@ interface Props {
  * The medallions the player holds. Uromoti's Medallion (room icon in game) is selected and placed
  * like a Room Card of its room (MED-1); the others are listed with their effect.
  */
-export function MedallionsPanel({ medallions, selected, hints, dispatch }: Props) {
+export function MedallionsPanel({ medallions, selected, hints, onFromScreenshot, dispatch }: Props) {
   const list = medallionList(medallions)
   const full = list.length >= MAX_MEDALLIONS
   return (
@@ -94,6 +96,13 @@ export function MedallionsPanel({ medallions, selected, hints, dispatch }: Props
               </div>
             )
           })}
+        </div>
+      )}
+      {onFromScreenshot && (
+        <div className="cards-actions">
+          <button className="btn" onClick={onFromScreenshot} title="Read the medallions from a screenshot of the console (full screen or just the Medallions panel)">
+            From screenshot
+          </button>
         </div>
       )}
     </section>

@@ -108,10 +108,20 @@ describe('Room Cards panel', () => {
 })
 
 describe('replacing the hand', () => {
-  it('card/setAll keeps known cards (max 6) and is one undo step', () => {
+  it('pieces/set keeps known cards (max 6) and is one undo step', () => {
     const s0 = createInitialState()
-    const s1 = reducer(s0, { type: 'card/setAll', codes: ['path:NESW', 'golem_works', 'nope', 'garrison', 'path:NES', 'smithy', 'commander', 'armoury'] })
+    const s1 = reducer(s0, { type: 'pieces/set', cards: ['path:NESW', 'golem_works', 'nope', 'garrison', 'path:NES', 'smithy', 'commander', 'armoury'] })
     expect(s1.temple.cards).toEqual(['path:NESW', 'golem_works', 'garrison', 'path:NES', 'smithy', 'commander'])
     expect(reducer(s1, { type: 'history/undo' }).temple.cards).toEqual([])
+  })
+
+  it('pieces/set replaces cards and medallions together in one step; the medallions alone leave the hand', () => {
+    const s1 = reducer(createInitialState(), { type: 'pieces/set', cards: ['garrison'], medallions: { 'uromoti:spymaster': 1, quipolatl: 1, nope: 2 } })
+    expect(s1.temple.cards).toEqual(['garrison'])
+    expect(s1.temple.medallions).toEqual({ 'uromoti:spymaster': 1, quipolatl: 1 })
+    expect(reducer(s1, { type: 'history/undo' }).temple).toMatchObject({ cards: [], medallions: {} })
+    const s2 = reducer(s1, { type: 'pieces/set', medallions: { 'uromoti:generator': 9 } })
+    expect(s2.temple.cards).toEqual(['garrison'])
+    expect(s2.temple.medallions).toEqual({ 'uromoti:generator': 6 })
   })
 })
