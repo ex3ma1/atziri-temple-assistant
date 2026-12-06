@@ -1,6 +1,6 @@
 import type { Dir } from '../domain/types'
 import { DIRS, GRID_SIZE } from '../domain/coords'
-import { type IconTemplate, type RgbaImage, edgeNcc, edges, lum, lumPatch, maskedNcc } from './image'
+import { INNER, type IconTemplate, type RgbaImage, edgeNcc, edges, innerNcc, lum, lumPatch, maskedNcc } from './image'
 
 /**
  * Where the Temple Console grid sits on a screenshot. Measured on a 16:9 capture of PoE2 0.5.5
@@ -133,7 +133,7 @@ interface IconWindow {
 }
 
 function bestMatches(img: RgbaImage, cx: number, cy: number, halves: number[], templates: readonly IconTemplate[], unit: number): { matches: Match[]; window: IconWindow | null } {
-  const best = new Map<string, number>()
+  const best = new Map<string, { score: number; w: IconWindow }>()
   const px = unit / 71
   let top = -2
   let window: IconWindow | null = null
@@ -147,7 +147,7 @@ function bestMatches(img: RgbaImage, cx: number, cy: number, halves: number[], t
           for (const t of templates) {
             // Plain luminance is sharp on coloured icons; edges hold up on greyed-out (inactive) ones.
             const s = Math.max(maskedNcc(patch, t), edgeNcc(patchEdges, t))
-            if (s > (best.get(t.id) ?? -2)) best.set(t.id, s)
+            if (s > (best.get(t.id)?.score ?? -2)) best.set(t.id, { score: s, w })
             if (s > top) {
               top = s
               window = w
@@ -157,7 +157,19 @@ function bestMatches(img: RgbaImage, cx: number, cy: number, halves: number[], t
       }
     }
   }
-  return { matches: [...best.entries()].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score), window }
+  // Second look at the icon centre, where look-alike icons (the reward vaults' shared frame) differ.
+  const matches: Match[] = []
+  for (const [id, { score, w }] of best) {
+    const centre = lumPatch(img, w.cx, w.cy, w.half * INNER, K, w.aspect)
+    let inner: number | null = null
+    for (const t of templates) {
+      if (t.id !== id) continue
+      const s = innerNcc(centre, t)
+      if (s !== null && (inner === null || s > inner)) inner = s
+    }
+    matches.push({ id, score: inner === null ? score : (score + inner) / 2 })
+  }
+  return { matches: matches.sort((a, b) => b.score - a.score), window }
 }
 
 function meanLum(img: RgbaImage, pts: Array<[number, number]>): number {
@@ -246,6 +258,13 @@ function classify(x: number, y: number, f: CellFeatures, darkLevel: number): Cel
   }
   if (exits.length === 1 || hub) return { x, y, kind: 'path', exits: null, confidence: 0 }
   return { x, y, kind: 'empty', confidence: clamp01((ARM_MIN - Math.max(...contrast)) / 3) }
+}
+
+/** Best score of every template at one cell, highest first (diagnostics and tests). */
+export function scoreCell(img: RgbaImage, templates: readonly IconTemplate[], x: number, y: number, adjust: GeometryAdjust = NO_ADJUST): Match[] {
+  const g = consoleGeometry(img.width, img.height, adjust)
+  const [cx, cy] = cellCenter(g, x, y)
+  return bestMatches(img, cx, cy, ICON_HALVES, templates, Math.hypot(g.east[0], g.east[1])).matches
 }
 
 /**

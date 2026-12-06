@@ -28,7 +28,7 @@ function shippedTemplates(): Promise<IconTemplate[]> {
     GRID_ROOMS.map(async (r) => {
       try {
         const { data } = await decode(`${import.meta.env.BASE_URL}rooms/${r.id}.webp`)
-        return [makeTemplate(r.id, data, TEMPLATE_K, 'luma'), makeTemplate(r.id, data, TEMPLATE_K, 'mean')]
+        return (['luma', 'mean', 'max'] as const).map((mode) => makeTemplate(r.id, data, TEMPLATE_K, mode))
       } catch {
         return []
       }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react'
 import type { TempleState } from '../domain/types'
 import type { Action, ViewMode } from '../state/store'
 import { deriveTemple } from '../engine/derive'
-import { type GeometryAdjust, NO_ADJUST, type Recognition, cellCorners, recognizeConsole } from '../recognition/console'
+import { type GeometryAdjust, NO_ADJUST, type Recognition, cellCorners, recognizeConsole, scoreCell } from '../recognition/console'
 import { type Screenshot, imageFromTransfer, loadTemplates, screenshotFromBlob } from '../recognition/browser'
 import { CHECK_BELOW, draftTemple } from '../recognition/draft'
 import { forgetLearned, learnedCount, rememberImport } from '../recognition/learned'
@@ -81,7 +81,11 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
       void loadTemplates().then((templates) => {
         if (!alive) return
         const r = recognizeConsole(shot.data, templates, adjust)
-        if (import.meta.env.DEV) (window as unknown as { __recognition?: Recognition }).__recognition = r
+        if (import.meta.env.DEV) {
+          const w = window as unknown as Record<string, unknown>
+          w.__recognition = r
+          w.__scoreCell = (x: number, y: number) => scoreCell(shot.data, templates, x, y, adjust)
+        }
         setResult(r)
         setBusy(false)
       })

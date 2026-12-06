@@ -30,10 +30,14 @@ export function lum(img: RgbaImage, x: number, y: number): number {
  * Grey conversions. The game greys out inactive rooms with its own formula, so templates are
  * built with both and the better match wins.
  */
-export type GreyMode = 'luma' | 'mean'
+export type GreyMode = 'luma' | 'mean' | 'max'
 
 function grey(img: RgbaImage, x: number, y: number, mode: GreyMode): number {
-  return mode === 'luma' ? lum(img, x, y) : (sample(img, x, y, 0) + sample(img, x, y, 1) + sample(img, x, y, 2)) / 3
+  if (mode === 'luma') return lum(img, x, y)
+  const r = sample(img, x, y, 0)
+  const g = sample(img, x, y, 1)
+  const b = sample(img, x, y, 2)
+  return mode === 'mean' ? (r + g + b) / 3 : Math.max(r, g, b)
 }
 
 /** k×k grey samples over a window of half-width `half` and half-height `half * aspect`. */
@@ -58,7 +62,15 @@ export interface IconTemplate {
   edgeNorm: Float32Array
   edgeMask: Uint8Array
   edgeCount: number
+  /**
+   * The middle of the icon (radius INNER of the half-size) at full resolution. Reward vaults share
+   * one spiked frame and differ only in the symbol inside, which the whole-icon comparison drowns out.
+   */
+  inner: { norm: Float32Array; mask: Uint8Array; count: number } | null
 }
+
+/** Radius of the icon centre compared on its own, as a fraction of the icon's half-size. */
+export const INNER = 0.55
 
 /** Gradient magnitude of a k×k patch (central differences; the 1-pixel border is 0). */
 export function edges(values: Float32Array, k: number): Float32Array {
@@ -99,14 +111,22 @@ function normalise(values: Float32Array, mask: Uint8Array): { norm: Float32Array
 export function makeTemplate(id: string, icon: RgbaImage, k: number, mode: GreyMode = 'luma'): IconTemplate | null {
   const half = icon.width / 2
   const values = lumPatch(icon, half, icon.height / 2, half, k, 1, mode)
-  const mask = new Uint8Array(k * k)
-  for (let j = 0; j < k; j++) {
-    for (let i = 0; i < k; i++) {
-      const a = sample(icon, half + ((2 * i + 1) / k - 1) * half, icon.height / 2 + ((2 * j + 1) / k - 1) * (icon.height / 2), 3)
-      if (a > 127) mask[j * k + i] = 1
+  const alphaMask = (h: number, within: Uint8Array | null) => {
+    const m = new Uint8Array(k * k)
+    for (let j = 0; j < k; j++) {
+      for (let i = 0; i < k; i++) {
+        const a = sample(icon, half + ((2 * i + 1) / k - 1) * h, icon.height / 2 + ((2 * j + 1) / k - 1) * h, 3)
+        if (a > 127 && (!within || within[j * k + i])) m[j * k + i] = 1
+      }
     }
+    return m
   }
-  return templateFromValues(id, values, k, mask)
+  const t = templateFromValues(id, values, k, alphaMask(half, null))
+  if (!t) return null
+  const innerHalf = half * INNER
+  const innerMask = alphaMask(innerHalf, circleMask(k, 1))
+  const inner = normalise(lumPatch(icon, half, icon.height / 2, innerHalf, k, 1, mode), innerMask)
+  return { ...t, inner: inner ? { norm: inner.norm, mask: innerMask, count: inner.count } : null }
 }
 
 /** Template from raw k×k grey values (e.g. a patch cut from a screenshot) and the pixels that count. */
@@ -123,7 +143,7 @@ export function templateFromValues(id: string, values: Float32Array, k: number, 
   const plain = normalise(values, mask)
   const edge = normalise(edges(values, k), edgeMask)
   if (!plain || !edge) return null
-  return { id, k, norm: plain.norm, mask, count: plain.count, edgeNorm: edge.norm, edgeMask, edgeCount: edge.count }
+  return { id, k, norm: plain.norm, mask, count: plain.count, edgeNorm: edge.norm, edgeMask, edgeCount: edge.count, inner: null }
 }
 
 /** Disc of radius `r` (fraction of the half-size) — screenshot patches have no alpha, so the icon is cut out round. */
@@ -141,6 +161,11 @@ export function circleMask(k: number, r = 0.85): Uint8Array {
  */
 export function maskedNcc(patch: Float32Array, t: IconTemplate): number {
   return ncc(patch, t.norm, t.mask, t.count)
+}
+
+/** Score of the icon centre: `patch` sampled over the window shrunk by INNER. */
+export function innerNcc(patch: Float32Array, t: IconTemplate): number | null {
+  return t.inner ? ncc(patch, t.inner.norm, t.inner.mask, t.inner.count) : null
 }
 
 /** Edge-based score: patch edges (from `edges(patch)`) against the template's edges. */

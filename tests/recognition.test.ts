@@ -133,6 +133,19 @@ describe('recognition (synthetic console)', () => {
     expect(others.every((c) => c.confidence >= 0.5)).toBe(true)
   })
 
+  it('look-alike icons sharing one frame (like the reward vaults) are told apart by their centre', () => {
+    const framed = (centre: (dx: number, dy: number) => number) => icon((dx, dy) => (Math.hypot(dx, dy) > 17 ? (Math.floor(Math.atan2(dy, dx) * 4) % 2 ? 210 : 120) : centre(dx, dy)))
+    const CROSS = framed((dx, dy) => (Math.abs(dx) < 3 || Math.abs(dy) < 3 ? 230 : 30))
+    const DOT = framed((dx, dy) => (Math.hypot(dx, dy) < 7 ? 230 : 30))
+    const shot = blank(W, H, 18)
+    paintRoom(shot, g, 'C5', CROSS)
+    paintRoom(shot, g, 'G4', DOT)
+    const cells = recognizeConsole(shot, [makeTemplate('cross_vault', CROSS, TEMPLATE_K)!, makeTemplate('dot_vault', DOT, TEMPLATE_K)!]).cells
+    const at2 = (l: string) => cells.find((c) => c.x === at(l).x && c.y === at(l).y)
+    expect(at2('C5')).toMatchObject({ kind: 'room', roomId: 'cross_vault' })
+    expect(at2('G4')).toMatchObject({ kind: 'room', roomId: 'dot_vault' })
+  })
+
   it('a framed tile with an unknown icon is still a room, flagged for checking', () => {
     const odd = blank(W, H, 18)
     paintRoom(odd, g, 'C5', icon((dx, dy) => (Math.abs(dx) < 6 || Math.abs(dy) < 6 ? 210 : 50)))
