@@ -17,6 +17,8 @@ import { CardPicker } from './components/CardPicker'
 import { CellEditor } from './components/CellEditor'
 import { RecommendationPanel } from './components/RecommendationPanel'
 import { TemplePanel } from './components/TemplePanel'
+import { TemplesDialog } from './components/TemplesDialog'
+import { decodeShare, shareCodeFromHash } from './persistence/share'
 
 const REPO_URL = 'https://github.com/ex3ma1/atziri-temple-assistant'
 
@@ -26,9 +28,23 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 export default function App() {
-  const [state, dispatch] = useReducer(reducer, undefined, () => createInitialState(loadCurrentTemple()))
+  const [state, dispatch] = useReducer(reducer, undefined, () => {
+    const restored = loadCurrentTemple()
+    return createInitialState(restored.temple, restored.problem ? { kind: 'warn', text: restored.problem } : null)
+  })
   const [showLegend, setShowLegend] = useState(false)
-  const { temple, ui } = state
+  const [templesOpen, setTemplesOpen] = useState(false)
+  const { temple, ui, history } = state
+
+  // Share links (#t=…) open the shared temple; the previous one stays one Ctrl+Z away.
+  useEffect(() => {
+    const code = shareCodeFromHash(window.location.hash)
+    if (!code) return
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    const result = decodeShare(code)
+    if (result.ok) dispatch({ type: 'temple/load', temple: result.state, note: 'Shared temple loaded' })
+    else dispatch({ type: 'ui/message', message: { kind: 'error', text: `Share link: ${result.errors[0]}` } })
+  }, [])
   const diamond = ui.view === 'diamond'
   const planning = ui.mode === 'plan'
 
@@ -39,7 +55,7 @@ export default function App() {
 
   useEffect(() => {
     if (!ui.message) return
-    const t = window.setTimeout(() => dispatch({ type: 'ui/message', message: null }), 3000)
+    const t = window.setTimeout(() => dispatch({ type: 'ui/message', message: null }), ui.message.kind === 'info' ? 3000 : 6000)
     return () => window.clearTimeout(t)
   }, [ui.message])
 
@@ -72,10 +88,21 @@ export default function App() {
     dispatch({ type: 'ui/selectCard', index: hand.find((h) => h.star)?.index ?? 0 })
   }, [ui.autoAdvance, hand, temple.cards.length])
 
-  // Keyboard: Enter = place shown cell, Esc = deselect, 1–6 = pick a card.
+  // Keyboard: Ctrl+Z / Ctrl+Y = undo / redo, Enter = place shown cell, Esc = deselect, 1–6 = pick a card.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (ui.picker || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+      if (ui.picker || templesOpen || isTyping(e.target) || e.altKey) return
+      if (e.ctrlKey || e.metaKey) {
+        const k = e.key.toLowerCase()
+        if (k === 'z' && !e.shiftKey) {
+          e.preventDefault()
+          dispatch({ type: 'history/undo' })
+        } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+          e.preventDefault()
+          dispatch({ type: 'history/redo' })
+        }
+        return
+      }
       if (e.key === 'Enter' && shown && ui.selectedCard !== null && planning) {
         e.preventDefault()
         dispatch({ type: 'card/place', index: ui.selectedCard, x: shown.x, y: shown.y, confirm: true })
@@ -87,7 +114,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [shown, ui.selectedCard, ui.preview, ui.picker, planning, temple.cards.length])
+  }, [shown, ui.selectedCard, ui.preview, ui.picker, templesOpen, planning, temple.cards.length])
 
   const armed = planning && ui.selectedCard !== null
   const onCellClick = useCallback(
@@ -102,7 +129,15 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header temple={temple} mode={ui.mode} view={ui.view} dispatch={dispatch} />
+      <Header
+        temple={temple}
+        mode={ui.mode}
+        view={ui.view}
+        canUndo={history.past.length > 0}
+        canRedo={history.future.length > 0}
+        onTemples={() => setTemplesOpen(true)}
+        dispatch={dispatch}
+      />
 
       {mismatch && (
         <div className="banner warn" role="alert">
@@ -113,7 +148,7 @@ export default function App() {
       <main className="layout">
         <section className="board" aria-label="Temple grid">
           <div className="board-head">
-            <span className="hint">{ui.mode === 'edit' ? 'Click a cell to edit it' : armed ? 'Gold = best · green = legal · click to place' : 'Pick a card on the right'}</span>
+            <span className="hint">{ui.mode === 'edit' ? 'Click a cell to edit it' : armed ? 'Gold = best · green = legal · click to place' : 'Pick a Room Card'}</span>
             {route && planning && (
               <span className="chip" title={boss?.advice.join('\n')}>
                 Road <b>{route.placements}</b> left
@@ -176,6 +211,7 @@ export default function App() {
       </footer>
 
       {ui.picker && <CardPicker picker={ui.picker} diamond={diamond} dispatch={dispatch} />}
+      {templesOpen && <TemplesDialog temple={temple} onClose={() => setTemplesOpen(false)} dispatch={dispatch} />}
       {ui.message && (
         <div className={`toast ${ui.message.kind}`} role="status">
           {ui.message.text}

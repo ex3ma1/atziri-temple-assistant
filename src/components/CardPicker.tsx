@@ -110,7 +110,7 @@ function RoomRow({ room, onPick }: { room: RoomDef; onPick: () => void }) {
   return (
     <li>
       <button className="room-row" onClick={onPick}>
-        <RoomIcon roomId={room.id} size={34} />
+        <RoomIcon roomId={room.id} size={40} />
         <span className="room-row-text">
           <span>{room.cardName}</span>
           <span className="muted small">

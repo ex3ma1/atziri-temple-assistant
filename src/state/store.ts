@@ -27,10 +27,19 @@ export interface UiState {
   message: UiMessage | null
 }
 
+/** Snapshots of earlier temples for undo/redo (newest last in `past`, next redo first in `future`). */
+export interface History {
+  past: TempleState[]
+  future: TempleState[]
+}
+
 export interface AppState {
   temple: TempleState
   ui: UiState
+  history: History
 }
+
+export const HISTORY_LIMIT = 100
 
 export type Action =
   | { type: 'cell/set'; cell: Cell }
@@ -45,8 +54,10 @@ export type Action =
   | { type: 'temple/farmingTarget'; target: FarmingTarget }
   | { type: 'temple/progression'; patch: Partial<Progression> }
   | { type: 'temple/settings'; gameVersion?: string; templeAreaLevel?: number | null; transcendentProgress?: boolean }
-  | { type: 'temple/load'; temple: TempleState }
+  | { type: 'temple/load'; temple: TempleState; note?: string }
   | { type: 'temple/reset' }
+  | { type: 'history/undo' }
+  | { type: 'history/redo' }
   | { type: 'ui/mode'; mode: Mode }
   | { type: 'ui/view'; view: ViewMode }
   | { type: 'ui/selectCard'; index: number | null }
@@ -60,8 +71,8 @@ export function initialUi(): UiState {
   return { mode: 'plan', view: 'diamond', selectedCard: null, selectedCell: null, preview: null, autoAdvance: false, picker: null, message: null }
 }
 
-export function createInitialState(temple?: TempleState | null): AppState {
-  return { temple: temple ?? createEmptyTemple(), ui: initialUi() }
+export function createInitialState(temple?: TempleState | null, message?: UiMessage | null): AppState {
+  return { temple: temple ?? createEmptyTemple(), ui: { ...initialUi(), message: message ?? null }, history: { past: [], future: [] } }
 }
 
 function msg(kind: UiMessage['kind'], text: string): UiMessage {
@@ -69,7 +80,60 @@ function msg(kind: UiMessage['kind'], text: string): UiMessage {
 }
 
 function setTemple(state: AppState, temple: TempleState, ui?: Partial<UiState>): AppState {
-  return { temple, ui: { ...state.ui, ...ui } }
+  return { ...state, temple, ui: { ...state.ui, ...ui } }
+}
+
+/** Actions whose temple changes can be undone. Preferences (objective, profile, settings) are not part of history. */
+const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
+  'cell/set',
+  'cell/clear',
+  'cell/toggleRestrictedSlot',
+  'card/add',
+  'card/replace',
+  'card/remove',
+  'card/clearAll',
+  'card/place',
+  'temple/progression',
+  'temple/load',
+  'temple/reset',
+])
+
+/** Undo/redo restore the layout but keep the player's current preferences and settings. */
+function keepPreferences(snapshot: TempleState, current: TempleState): TempleState {
+  return {
+    ...snapshot,
+    objective: current.objective,
+    farmingTarget: current.farmingTarget,
+    gameVersion: current.gameVersion,
+    atlasNotables: current.atlasNotables,
+    templeAreaLevel: current.templeAreaLevel,
+  }
+}
+
+function travel(state: AppState, direction: 'undo' | 'redo'): AppState {
+  const { past, future } = state.history
+  const target = direction === 'undo' ? past[past.length - 1] : future[0]
+  if (!target) return state
+  const history: History =
+    direction === 'undo'
+      ? { past: past.slice(0, -1), future: [state.temple, ...future].slice(0, HISTORY_LIMIT) }
+      : { past: [...past, state.temple].slice(-HISTORY_LIMIT), future: future.slice(1) }
+  return {
+    temple: keepPreferences(target, state.temple),
+    history,
+    ui: { ...state.ui, selectedCard: null, preview: null, autoAdvance: false, message: msg('info', direction === 'undo' ? 'Undone' : 'Redone') },
+  }
+}
+
+/** Main reducer: records undoable temple changes, then delegates to the core reducer. */
+export function reducer(state: AppState, action: Action): AppState {
+  if (action.type === 'history/undo') return travel(state, 'undo')
+  if (action.type === 'history/redo') return travel(state, 'redo')
+  const next = coreReducer(state, action)
+  if (UNDOABLE.has(action.type) && next.temple !== state.temple) {
+    return { ...next, history: { past: [...state.history.past, state.temple].slice(-HISTORY_LIMIT), future: [] } }
+  }
+  return next
 }
 
 /** The Architect's Chamber is unique (GRID-7): placing it moves it. */
@@ -85,7 +149,7 @@ function placeCellContent(temple: TempleState, cell: Cell): TempleState {
   return withCell(next, cell)
 }
 
-export function reducer(state: AppState, action: Action): AppState {
+function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/undo' | 'history/redo' }>): AppState {
   const { temple, ui } = state
   switch (action.type) {
     case 'cell/set': {
@@ -170,12 +234,17 @@ export function reducer(state: AppState, action: Action): AppState {
       return setTemple(state, next)
     }
     case 'temple/load':
-      return { temple: action.temple, ui: { ...initialUi(), mode: ui.mode, view: ui.view } }
+      return {
+        ...state,
+        temple: action.temple,
+        ui: { ...initialUi(), mode: ui.mode, view: ui.view, message: msg('info', `${action.note ?? 'Temple loaded'} — Ctrl+Z to undo`) },
+      }
     case 'temple/reset': {
       const fresh = createEmptyTemple()
       return {
+        ...state,
         temple: { ...fresh, gameVersion: temple.gameVersion, atlasNotables: temple.atlasNotables, templeAreaLevel: temple.templeAreaLevel, objective: temple.objective, farmingTarget: temple.farmingTarget },
-        ui: { ...initialUi(), mode: ui.mode, view: ui.view },
+        ui: { ...initialUi(), mode: ui.mode, view: ui.view, message: msg('info', 'New empty temple — Ctrl+Z to undo') },
       }
     }
     case 'ui/mode':

@@ -166,7 +166,7 @@ export function TempleGrid({ temple, derived, view, selectedCell, armed, highlig
                     roomId={cell.roomId}
                     cx={cx}
                     cy={cx}
-                    size={42}
+                    size={50}
                     tier={t ? t.strict : cell.tier}
                     tierSuffix={t && t.lenient > t.strict ? '+' : undefined}
                     tierWarn={t?.mismatch}
@@ -174,7 +174,7 @@ export function TempleGrid({ temple, derived, view, selectedCell, armed, highlig
                     upright={upright(cx, cx)}
                   />
                   {powered && (
-                    <text x={cx + 17} y={cx - 13} textAnchor="middle" className={`power-mark ${powered}`} transform={upright(cx, cx)}>
+                    <text x={cx + 20} y={cx - 15} textAnchor="middle" className={`power-mark ${powered}`} transform={upright(cx, cx)}>
                       ⚡
                     </text>
                   )}

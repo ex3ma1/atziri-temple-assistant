@@ -408,6 +408,15 @@ code {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+@media (max-width: 520px) {
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
+  /* A wrapped three-row header would keep a quarter of a phone screen covered. */
+  .app-header {
+    position: static;
+  }
+}
 .room-card {
   position: relative;
   display: flex;
@@ -768,6 +777,9 @@ code {
   stroke-dasharray: 3 2;
 }
 
+.room-badge image {
+  pointer-events: none;
+}
 .room-badge .badge-abbr {
   fill: #fff;
   font-weight: 700;
@@ -1234,6 +1246,87 @@ ul.plain li.risk::marker {
 }
 .room-card.starred:not(.selected) {
   border-color: rgba(212, 168, 87, 0.55);
+}
+
+/* ---------------------------------------------------------------- temples dialog */
+
+.segmented.history button {
+  font-size: 18px;
+  line-height: 1;
+  padding: 4px 10px;
+  color: var(--text);
+}
+.segmented.history button:not(:disabled):hover {
+  background: var(--panel-2);
+}
+.segmented button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.segmented button:disabled:hover {
+  color: var(--muted);
+}
+.modal.temples {
+  width: min(520px, 100%);
+}
+.save-row {
+  display: flex;
+  gap: 8px;
+}
+.save-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 300px;
+  overflow: auto;
+}
+.save-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.save-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  cursor: pointer;
+  text-align: left;
+}
+.save-item:hover {
+  border-color: var(--accent-2);
+}
+.save-item.broken {
+  cursor: default;
+  border-style: dashed;
+}
+.save-item.broken:hover {
+  border-color: var(--border);
+}
+.save-name {
+  font-weight: 600;
+}
+.transfer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.transfer .new-temple {
+  margin-left: auto;
+}
+.share-link {
+  font-size: 12px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
 }
 
 /* ---------------------------------------------------------------- legend & toast */

@@ -127,7 +127,7 @@ function CellEditorBody({ cell, diamond, dispatch, children }: { cell: Cell; dia
             {pool.map((r) => (
               <li key={r.id}>
                 <button className={`room-row ${cell.roomId === r.id ? 'active' : ''}`} onClick={() => setRoom(r.id, tab === 'room' ? 'room' : 'special')}>
-                  <RoomIcon roomId={r.id} size={28} />
+                  <RoomIcon roomId={r.id} size={34} />
                   <span className="room-row-text">
                     <span>{r.name}</span>
                     <span className="muted small">

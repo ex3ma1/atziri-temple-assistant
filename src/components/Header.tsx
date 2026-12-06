@@ -7,6 +7,9 @@ interface Props {
   temple: TempleState
   mode: Mode
   view: ViewMode
+  canUndo: boolean
+  canRedo: boolean
+  onTemples: () => void
   dispatch: Dispatch<Action>
 }
 
@@ -18,7 +21,7 @@ const TARGETS: Array<[FarmingTarget, string]> = [
   ['experience', 'Experience'],
 ]
 
-export function Header({ temple, mode, view, dispatch }: Props) {
+export function Header({ temple, mode, view, canUndo, canRedo, onTemples, dispatch }: Props) {
   const mismatch = temple.gameVersion !== DATA_PATCH
   return (
     <header className="app-header">
@@ -71,13 +74,17 @@ export function Header({ temple, mode, view, dispatch }: Props) {
           </button>
         </div>
 
-        <button
-          className="btn ghost"
-          onClick={() => {
-            if (window.confirm('Clear the whole grid and the card hand? Settings are kept.')) dispatch({ type: 'temple/reset' })
-          }}
-        >
-          New temple
+        <div className="segmented history" aria-label="History">
+          <button onClick={() => dispatch({ type: 'history/undo' })} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+            ↶
+          </button>
+          <button onClick={() => dispatch({ type: 'history/redo' })} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo">
+            ↷
+          </button>
+        </div>
+
+        <button className="btn" onClick={onTemples} title="Save, load, share, import or export temples">
+          Temples
         </button>
       </div>
     </header>

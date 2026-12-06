@@ -1,5 +1,5 @@
 import type { Cell, Dir, FarmingTarget, Objective, TempleState } from '../domain/types'
-import { CELL_COUNT, DIRS, GRID_SIZE, cellIndex, inGrid } from '../domain/coords'
+import { CELL_COUNT, DIRS, GRID_SIZE, cellIndex, cellLabel, inGrid } from '../domain/coords'
 import { DATA_PATCH, getRoom } from '../domain/catalog'
 import { isValidPathShape, normalizeExits, parseCard } from '../domain/cards'
 import { createEmptyTemple, emptyCell, kindForRoom, syncDerivedFields } from '../domain/state'
@@ -55,8 +55,10 @@ export function parseTempleState(raw: unknown): ImportResult {
       return
     }
     const idx = cellIndex(x, y)
+    // Errors name the cell as shown in the app (A–I / 1–9) rather than the array position.
+    const at = `Cell ${cellLabel(x, y)}`
     if (seen.has(idx)) {
-      errors.push(`grid[${i}]: duplicate cell (${rc.x}, ${rc.y}).`)
+      errors.push(`${at}: listed twice.`)
       return
     }
     seen.add(idx)
@@ -74,7 +76,7 @@ export function parseTempleState(raw: unknown): ImportResult {
       if (rc.pathExits !== undefined) {
         const ex = rc.pathExits
         if (!Array.isArray(ex) || !ex.every((d): d is Dir => (DIRS as readonly unknown[]).includes(d)) || !isValidPathShape(ex)) {
-          errors.push(`grid[${i}]: invalid pathExits.`)
+          errors.push(`${at}: invalid Path exits.`)
         } else {
           cell.pathExits = normalizeExits(flip ? ex.map((d) => FLIP[d]) : ex)
         }
@@ -84,15 +86,15 @@ export function parseTempleState(raw: unknown): ImportResult {
     }
     if (kind === 'room' || kind === 'special') {
       if (typeof rc.roomId !== 'string' || !getRoom(rc.roomId)) {
-        errors.push(`grid[${i}]: unknown roomId ${JSON.stringify(rc.roomId)}.`)
+        errors.push(`${at}: unknown room ${JSON.stringify(rc.roomId)}.`)
         return
       }
       const expected = kindForRoom(rc.roomId)
       if (expected === null) {
-        errors.push(`grid[${i}]: "${rc.roomId}" cannot be placed on the grid.`)
+        errors.push(`${at}: "${rc.roomId}" cannot be placed on the grid.`)
         return
       }
-      if (expected !== kind) warnings.push(`grid[${i}]: kind "${kind}" corrected to "${expected}" for ${rc.roomId}.`)
+      if (expected !== kind) warnings.push(`${at}: kind "${kind}" corrected to "${expected}" for ${rc.roomId}.`)
       cell.kind = expected
       cell.roomId = rc.roomId
       if (typeof rc.tier === 'number' && Number.isInteger(rc.tier) && rc.tier >= 1 && rc.tier <= 4) cell.tier = rc.tier
@@ -101,7 +103,7 @@ export function parseTempleState(raw: unknown): ImportResult {
       grid[idx] = cell
       return
     }
-    errors.push(`grid[${i}]: unknown kind ${JSON.stringify(kind)}.`)
+    errors.push(`${at}: unknown kind ${JSON.stringify(kind)}.`)
   })
 
   const architects = grid.filter((c) => c.roomId === 'architect_chamber')

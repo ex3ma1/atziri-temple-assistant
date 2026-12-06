@@ -62,7 +62,7 @@ export function RoomCards({ cards, selected, diamond, hints, dispatch }: Props) 
                 aria-pressed={isSel}
                 title={isSel ? 'Deselect card' : 'Select card for placement'}
               >
-                {card.type === 'path' ? <PathIcon exits={card.exits} size={42} diamond={diamond} /> : <RoomIcon roomId={card.roomId} size={42} />}
+                {card.type === 'path' ? <PathIcon exits={card.exits} size={46} diamond={diamond} /> : <RoomIcon roomId={card.roomId} size={46} />}
                 <span className="room-card-text">
                   <span className="room-card-name">{inGame}</span>
                   <span className="muted small">

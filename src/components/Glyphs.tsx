@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Dir } from '../domain/types'
 import { getRoom } from '../domain/catalog'
 import { roman, roomVisual } from './visuals'
@@ -71,21 +72,19 @@ export function RoomBadgeSvg({
   const room = getRoom(roomId)
   const restricted = room?.roomClass === 'restricted'
   const h = size / 2
+  const [failedId, setFailedId] = useState<string | null>(null)
+  const failed = failedId === roomId
   return (
     <g transform={upright} className="room-badge">
-      <rect
-        x={cx - h}
-        y={cy - h}
-        width={size}
-        height={size}
-        rx={size * 0.22}
-        fill={restricted ? '#1d1a12' : v.color}
-        stroke={restricted ? v.color : 'rgba(0,0,0,0.35)'}
-        strokeWidth={restricted ? 2.5 : 1}
-      />
-      <text x={cx} y={cy + size * 0.1} textAnchor="middle" className="badge-abbr" fontSize={size * 0.32}>
-        {v.abbr}
-      </text>
+      {/* Category halo behind the in-game icon keeps room families recognisable at a glance. */}
+      <circle cx={cx} cy={cy} r={h * 0.96} fill={v.color} fillOpacity={0.22} stroke={restricted ? '#d4a857' : v.color} strokeOpacity={0.7} strokeWidth={restricted ? 2 : 1.4} />
+      {failed ? (
+        <text x={cx} y={cy + size * 0.1} textAnchor="middle" className="badge-abbr" fontSize={size * 0.32}>
+          {v.abbr}
+        </text>
+      ) : (
+        <image href={roomImageUrl(roomId)} x={cx - h} y={cy - h} width={size} height={size} onError={() => setFailedId(roomId)} />
+      )}
       {tier !== undefined && (
         <text x={cx + h - 3} y={cy + h - 4} textAnchor="end" className={`badge-tier ${tierWarn ? 'warn' : ''}`} fontSize={size * 0.26}>
           {roman(tier)}
@@ -95,6 +94,11 @@ export function RoomBadgeSvg({
       {medallion && <circle cx={cx - h + 5} cy={cy - h + 5} r={4} className="badge-medallion" />}
     </g>
   )
+}
+
+/** In-game room icon (© Grinding Gear Games, extracted by PoE2DB), shipped in public/rooms/. */
+export function roomImageUrl(roomId: string): string {
+  return `${import.meta.env.BASE_URL}rooms/${roomId}.webp`
 }
 
 /** Room badge for HTML contexts. */
