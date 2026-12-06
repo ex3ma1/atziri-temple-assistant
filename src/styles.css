@@ -1248,6 +1248,89 @@ ul.plain li.risk::marker {
   border-color: rgba(212, 168, 87, 0.55);
 }
 
+/* ---------------------------------------------------------------- copy from game (brush) & tile actions */
+
+.start-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-2);
+  border-radius: 10px;
+  background: rgba(212, 168, 87, 0.08);
+}
+.start-callout > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.brush-status {
+  margin: 0;
+  min-height: 1.4em;
+}
+.brush-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.brush-search {
+  flex: 1;
+  min-width: 110px;
+}
+.brush-label {
+  margin: 2px 0 -5px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.brush-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  gap: 4px;
+}
+.brush-btn {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.brush-btn:hover {
+  border-color: var(--accent-2);
+}
+.brush-btn.active {
+  border-color: var(--accent);
+  background: rgba(212, 168, 87, 0.16);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.brush-btn.wide {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.temple-grid.painting .cell {
+  cursor: crosshair;
+}
+.temple-grid.painting .cell:hover .cell-bg {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
 /* ---------------------------------------------------------------- temples dialog */
 
 .segmented.history button {

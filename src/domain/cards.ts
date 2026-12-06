@@ -1,4 +1,4 @@
-import type { Dir } from './types'
+import type { Cell, Dir } from './types'
 import { DIRS, OPPOSITE } from './coords'
 import { getRoom } from './catalog'
 
@@ -79,6 +79,16 @@ export function parseCard(code: string): Card | null {
   if (!room) return null
   if (room.roomClass === 'regular') return { type: 'room', roomId: room.id }
   if (room.roomClass === 'restricted') return { type: 'restricted', roomId: room.id }
+  return null
+}
+
+/**
+ * The Room Card a tile on the grid corresponds to, or null when no card can produce it
+ * (Path of unknown shape, conversion results, the Architect's Chamber).
+ */
+export function cardForCell(cell: Cell): string | null {
+  if (cell.kind === 'path') return cell.pathExits && isValidPathShape(cell.pathExits) ? `path:${exitsCode(cell.pathExits)}` : null
+  if ((cell.kind === 'room' || cell.kind === 'special') && cell.roomId) return parseCard(cell.roomId) ? cell.roomId : null
   return null
 }
 

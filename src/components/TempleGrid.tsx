@@ -35,8 +35,12 @@ interface Props {
   view: ViewMode
   selectedCell: Point | null
   armed: boolean
+  /** Edit mode with a brush selected: every cell is a paint target. */
+  painting?: boolean
   highlights?: GridHighlights
   onCellClick: (x: number, y: number) => void
+  /** Right-click; when set, the browser context menu is suppressed on cells. */
+  onCellContextMenu?: (x: number, y: number) => void
 }
 
 const key = (x: number, y: number) => `${x},${y}`
@@ -81,7 +85,7 @@ function Bridge({ a, b, strict }: { a: number; b: number; strict: boolean }) {
   return <rect className={cls} x={ax * PITCH + CELL / 2 - 5} y={y - 6} width={10} height={GAP + 12} rx={3} />
 }
 
-export function TempleGrid({ temple, derived, view, selectedCell, armed, highlights, onCellClick }: Props) {
+export function TempleGrid({ temple, derived, view, selectedCell, armed, painting, highlights, onCellClick, onCellContextMenu }: Props) {
   const diamond = view === 'diamond'
   const upright = (x: number, y: number) => (diamond ? `rotate(-45 ${x} ${y})` : undefined)
 
@@ -107,7 +111,7 @@ export function TempleGrid({ temple, derived, view, selectedCell, armed, highlig
   }
 
   return (
-    <svg className={`temple-grid ${diamond ? 'diamond' : 'square'} ${armed ? 'armed' : ''}`} viewBox={viewBox} role="grid" aria-label="Temple grid 9 by 9">
+    <svg className={`temple-grid ${diamond ? 'diamond' : 'square'} ${armed ? 'armed' : ''} ${painting ? 'painting' : ''}`} viewBox={viewBox} role="grid" aria-label="Temple grid 9 by 9">
       <g transform={diamond ? `rotate(45 ${C} ${C})` : undefined}>
         <rect x={-FRAME} y={-FRAME} width={L + 2 * FRAME} height={L + 2 * FRAME} rx={20} className="grid-frame" />
 
@@ -146,6 +150,14 @@ export function TempleGrid({ temple, derived, view, selectedCell, armed, highlig
               className={classes}
               transform={`translate(${x * PITCH} ${y * PITCH})`}
               onClick={() => onCellClick(x, y)}
+              onContextMenu={
+                onCellContextMenu
+                  ? (e) => {
+                      e.preventDefault()
+                      onCellContextMenu(x, y)
+                    }
+                  : undefined
+              }
               onKeyDown={(e) => onKey(e, x, y)}
               role="gridcell"
               tabIndex={0}

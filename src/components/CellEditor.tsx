@@ -1,146 +1,62 @@
-import { useMemo, useState, type Dispatch, type ReactNode } from 'react'
-import type { Cell, CellKind, Dir, Point, TempleState } from '../domain/types'
+import type { Dispatch, ReactNode } from 'react'
+import type { Cell, Point, TempleState } from '../domain/types'
 import type { Action } from '../state/store'
 import type { DerivedTemple } from '../engine/derive'
 import { CellDetails, upgradeSummary } from './CellDetails'
-import { GRID_ROOMS, getRoom, searchRooms } from '../domain/catalog'
-import { PATH_SHAPES, exitsCode, pathShapeLabel } from '../domain/cards'
+import { getRoom } from '../domain/catalog'
 import { cellLabel } from '../domain/coords'
 import { getCell } from '../domain/state'
-import { PathIcon, RoomIcon } from './Glyphs'
+import { RoomIcon } from './Glyphs'
 import { roman } from './visuals'
 
 interface Props {
   temple: TempleState
   derived: DerivedTemple
   cellPos: Point | null
-  diamond: boolean
   dispatch: Dispatch<Action>
 }
 
 const MANUAL_TIER_ROOMS = new Set(['sacrificial_chamber', 'spymaster'])
 
-export function CellEditor({ temple, derived, cellPos, diamond, dispatch }: Props) {
+/** Edit mode: properties of the selected cell (tier, medallion, slot). What the cell holds is set with the brush. */
+export function CellEditor({ temple, derived, cellPos, dispatch }: Props) {
   if (!cellPos) {
     return (
       <section className="panel">
         <header className="panel-head">
-          <h2>Cell editor</h2>
+          <h2>Cell</h2>
         </header>
-        <p className="muted">Click a cell and copy what the game shows.</p>
+        <p className="muted small">Click a cell to set its tier or mark a Restricted slot.</p>
       </section>
     )
   }
   const cell = getCell(temple, cellPos.x, cellPos.y)
   return (
-    <CellEditorBody key={`${cell.x},${cell.y}`} cell={cell} diamond={diamond} dispatch={dispatch}>
+    <CellEditorBody cell={cell} dispatch={dispatch}>
       <CellDetails temple={temple} derived={derived} at={cellPos} />
     </CellEditorBody>
   )
 }
 
-function CellEditorBody({ cell, diamond, dispatch, children }: { cell: Cell; diamond: boolean; dispatch: Dispatch<Action>; children: ReactNode }) {
-  const [tab, setTab] = useState<CellKind>(cell.kind)
-  const [query, setQuery] = useState('')
+function CellEditorBody({ cell, dispatch, children }: { cell: Cell; dispatch: Dispatch<Action>; children: ReactNode }) {
   const { x, y } = cell
   const room = getRoom(cell.roomId)
-
-  const put = (patch: Omit<Cell, 'x' | 'y' | 'confirmedByUser'>) =>
-    dispatch({ type: 'cell/set', cell: { x, y, confirmedByUser: true, ...(cell.restrictedSlot ? { restrictedSlot: true } : {}), ...patch } })
-
-  const pool = useMemo(() => {
-    const base = GRID_ROOMS.filter((r) =>
-      tab === 'room' ? r.roomClass === 'regular' || r.roomClass === 'conversion' : r.roomClass === 'architect' || r.roomClass === 'restricted',
-    )
-    return searchRooms(query, base)
-  }, [tab, query])
-
-  const setPath = (exits: Dir[] | undefined) => put(exits ? { kind: 'path', pathExits: exits } : { kind: 'path' })
-  const setRoom = (roomId: string, kind: 'room' | 'special') => put({ kind, roomId })
-
   const tiers = room && (cell.kind === 'room' || cell.kind === 'special') ? room.tiers.map((t) => t.tier) : []
   const manualTier = room ? MANUAL_TIER_ROOMS.has(room.id) : false
+  const update = (change: (next: Cell) => void) => {
+    const next: Cell = { ...cell, confirmedByUser: true }
+    change(next)
+    dispatch({ type: 'cell/set', cell: next })
+  }
 
   return (
     <section className="panel">
       <header className="panel-head">
         <h2>Cell {cellLabel(x, y)}</h2>
-        <span className="muted small">
-          x{x} y{y}
-        </span>
-        <button className="btn ghost small" onClick={() => dispatch({ type: 'cell/clear', x, y })} disabled={cell.kind === 'empty'}>
+        <button className="btn ghost small" onClick={() => dispatch({ type: 'cell/clear', x, y })} disabled={cell.kind === 'empty'} title="Clear this cell (Delete)">
           Clear
         </button>
       </header>
-
-      <div className="segmented" role="tablist" aria-label="Cell content">
-        {(
-          [
-            ['empty', 'Empty'],
-            ['path', 'Path'],
-            ['room', 'Room'],
-            ['special', 'Special'],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            className={tab === k ? 'active' : ''}
-            onClick={() => {
-              setTab(k)
-              setQuery('')
-              if (k === 'empty') dispatch({ type: 'cell/clear', x, y })
-              if (k === 'path' && cell.kind !== 'path') setPath(undefined)
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'path' && (
-        <>
-          <p className="muted small">Shape as on the tile.</p>
-          <div className="shape-grid compact">
-            <button className={`shape-btn ${cell.kind === 'path' && !cell.pathExits ? 'active' : ''}`} onClick={() => setPath(undefined)} title="Shape unknown">
-              <PathIcon exits={undefined} size={40} diamond={diamond} />
-              <span className="small">Unknown</span>
-            </button>
-            {PATH_SHAPES.map((exits) => {
-              const active = cell.kind === 'path' && cell.pathExits !== undefined && exitsCode(cell.pathExits) === exitsCode(exits)
-              return (
-                <button key={exits.join('')} className={`shape-btn ${active ? 'active' : ''}`} onClick={() => setPath([...exits])} title={pathShapeLabel(exits)}>
-                  <PathIcon exits={exits} size={40} diamond={diamond} />
-                  <span className="small">{exits.join('')}</span>
-                </button>
-              )
-            })}
-          </div>
-        </>
-      )}
-
-      {(tab === 'room' || tab === 'special') && (
-        <>
-          <input className="input" placeholder="Search room or tier name" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <ul className="room-list compact">
-            {pool.map((r) => (
-              <li key={r.id}>
-                <button className={`room-row ${cell.roomId === r.id ? 'active' : ''}`} onClick={() => setRoom(r.id, tab === 'room' ? 'room' : 'special')}>
-                  <RoomIcon roomId={r.id} size={34} />
-                  <span className="room-row-text">
-                    <span>{r.name}</span>
-                    <span className="muted small">
-                      {r.roomClass === 'conversion' ? 'conversion result (starts T2)' : r.roomClass === 'architect' ? 'generated by the game' : r.roomClass === 'restricted' ? 'restricted reward' : r.cardName}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-            {pool.length === 0 && <li className="muted small">No exact match.</li>}
-          </ul>
-        </>
-      )}
 
       {room && tiers.length > 1 && (
         <div className="field">
@@ -151,12 +67,12 @@ function CellEditorBody({ cell, diamond, dispatch, children }: { cell: Cell; dia
             id="tier-select"
             className="input"
             value={cell.tier ?? ''}
-            onChange={(e) => {
-              const next: Cell = { ...cell, confirmedByUser: true }
-              if (e.target.value === '') delete next.tier
-              else next.tier = Number(e.target.value)
-              dispatch({ type: 'cell/set', cell: next })
-            }}
+            onChange={(e) =>
+              update((next) => {
+                if (e.target.value === '') delete next.tier
+                else next.tier = Number(e.target.value)
+              })
+            }
           >
             <option value="">{manualTier ? '— (assume I)' : '— not entered'}</option>
             {tiers.map((t) => (
@@ -165,7 +81,6 @@ function CellEditorBody({ cell, diamond, dispatch, children }: { cell: Cell; dia
               </option>
             ))}
           </select>
-
         </div>
       )}
 
@@ -174,12 +89,12 @@ function CellEditorBody({ cell, diamond, dispatch, children }: { cell: Cell; dia
           <input
             type="checkbox"
             checked={cell.medallion === 'quipolatl'}
-            onChange={(e) => {
-              const next: Cell = { ...cell, confirmedByUser: true }
-              if (e.target.checked) next.medallion = 'quipolatl'
-              else delete next.medallion
-              dispatch({ type: 'cell/set', cell: next })
-            }}
+            onChange={(e) =>
+              update((next) => {
+                if (e.target.checked) next.medallion = 'quipolatl'
+                else delete next.medallion
+              })
+            }
           />
           Quipolatl's Medallion (+1 tier)
         </label>
@@ -190,12 +105,12 @@ function CellEditorBody({ cell, diamond, dispatch, children }: { cell: Cell; dia
           <input
             type="checkbox"
             checked={cell.completed === true}
-            onChange={(e) => {
-              const next: Cell = { ...cell, confirmedByUser: true }
-              if (e.target.checked) next.completed = true
-              else delete next.completed
-              dispatch({ type: 'cell/set', cell: next })
-            }}
+            onChange={(e) =>
+              update((next) => {
+                if (e.target.checked) next.completed = true
+                else delete next.completed
+              })
+            }
           />
           Completed
         </label>

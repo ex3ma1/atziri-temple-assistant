@@ -15,6 +15,8 @@ import { Legend } from './components/Legend'
 import { RoomCards } from './components/RoomCards'
 import { CardPicker } from './components/CardPicker'
 import { CellEditor } from './components/CellEditor'
+import { BrushPalette, brushHint } from './components/BrushPalette'
+import { getCell } from './domain/state'
 import { RecommendationPanel } from './components/RecommendationPanel'
 import { TemplePanel } from './components/TemplePanel'
 import { TemplesDialog } from './components/TemplesDialog'
@@ -88,7 +90,8 @@ export default function App() {
     dispatch({ type: 'ui/selectCard', index: hand.find((h) => h.star)?.index ?? 0 })
   }, [ui.autoAdvance, hand, temple.cards.length])
 
-  // Keyboard: Ctrl+Z / Ctrl+Y = undo / redo, Enter = place shown cell, Esc = deselect, 1–6 = pick a card.
+  // Keyboard: Ctrl+Z / Ctrl+Y = undo / redo, Enter = place shown cell, Delete = take the selected tile off,
+  // Esc = drop brush / preview / card, 1–6 = pick a card.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (ui.picker || templesOpen || isTyping(e.target) || e.altKey) return
@@ -103,27 +106,44 @@ export default function App() {
         }
         return
       }
+      const sel = ui.selectedCell
       if (e.key === 'Enter' && shown && ui.selectedCard !== null && planning) {
         e.preventDefault()
         dispatch({ type: 'card/place', index: ui.selectedCard, x: shown.x, y: shown.y, confirm: true })
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && ui.selectedCard === null && getCell(temple, sel.x, sel.y).kind !== 'empty') {
+        e.preventDefault()
+        dispatch(planning ? { type: 'cell/remove', x: sel.x, y: sel.y, toHand: true } : { type: 'cell/clear', x: sel.x, y: sel.y })
       } else if (e.key === 'Escape') {
-        dispatch(ui.preview ? { type: 'ui/preview', cell: null } : { type: 'ui/selectCard', index: null })
+        if (!planning && ui.brush) dispatch({ type: 'ui/brush', brush: null })
+        else dispatch(ui.preview ? { type: 'ui/preview', cell: null } : { type: 'ui/selectCard', index: null })
       } else if (/^[1-6]$/.test(e.key) && Number(e.key) <= temple.cards.length) {
         dispatch({ type: 'ui/selectCard', index: Number(e.key) - 1 })
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [shown, ui.selectedCard, ui.preview, ui.picker, templesOpen, planning, temple.cards.length])
+  }, [shown, ui.selectedCard, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, planning, temple])
 
   const armed = planning && ui.selectedCard !== null
+  const painting = !planning && ui.brush !== null
   const onCellClick = useCallback(
     (x: number, y: number) => {
-      if (armed && ui.selectedCard !== null) dispatch({ type: 'card/place', index: ui.selectedCard, x, y })
-      else dispatch({ type: 'ui/selectCell', cell: { x, y } })
+      if (!planning) {
+        dispatch(ui.brush ? { type: 'cell/paint', x, y, brush: ui.brush } : { type: 'ui/selectCell', cell: { x, y } })
+        return
+      }
+      // A card goes onto empty cells only (PLACE-1); clicking a built tile shows it, with the option to take it off.
+      if (armed && ui.selectedCard !== null && getCell(temple, x, y).kind === 'empty') {
+        dispatch({ type: 'card/place', index: ui.selectedCard, x, y })
+        return
+      }
+      if (armed) dispatch({ type: 'ui/selectCard', index: null })
+      dispatch({ type: 'ui/selectCell', cell: { x, y } })
     },
-    [armed, ui.selectedCard],
+    [planning, armed, ui.selectedCard, ui.brush, temple],
   )
+  const onCellContextMenu = useCallback((x: number, y: number) => dispatch({ type: 'cell/paint', x, y, brush: { kind: 'erase' } }), [])
+  const built = useMemo(() => temple.grid.some((c) => c.kind !== 'empty'), [temple])
 
   const mismatch = temple.gameVersion !== DATA_PATCH
 
@@ -148,7 +168,15 @@ export default function App() {
       <main className="layout">
         <section className="board" aria-label="Temple grid">
           <div className="board-head">
-            <span className="hint">{ui.mode === 'edit' ? 'Click a cell to edit it' : armed ? 'Gold = best · green = legal · click to place' : 'Pick a Room Card'}</span>
+            <span className="hint">
+              {!planning
+                ? brushHint(ui.brush)
+                : armed
+                  ? 'Gold = best · green = legal · click to place'
+                  : built
+                    ? 'Pick a Room Card · click a tile to take it off'
+                    : 'Pick a Room Card'}
+            </span>
             {route && planning && (
               <span className="chip" title={boss?.advice.join('\n')}>
                 Road <b>{route.placements}</b> left
@@ -161,12 +189,25 @@ export default function App() {
               Legend
             </button>
           </div>
+          {planning && !built && (
+            <div className="start-callout">
+              <div>
+                <strong>Temple already started in game?</strong>
+                <span className="muted small">Copy it here first — the advice depends on what is already built.</span>
+              </div>
+              <button className="btn primary" onClick={() => dispatch({ type: 'ui/mode', mode: 'edit' })}>
+                Copy my temple
+              </button>
+            </div>
+          )}
           <TempleGrid
             temple={temple}
             derived={derived}
             view={ui.view}
             selectedCell={ui.selectedCell}
             armed={armed}
+            painting={painting}
+            onCellContextMenu={planning ? undefined : onCellContextMenu}
             highlights={{
               candidates: legal?.strictKeys,
               unverified: legal?.lenientKeys,
@@ -180,23 +221,29 @@ export default function App() {
         </section>
 
         <aside className="side">
-          <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} hints={planning ? hand : undefined} dispatch={dispatch} />
-          {ui.mode === 'edit' ? (
-            <CellEditor temple={temple} derived={derived} cellPos={ui.selectedCell} diamond={diamond} dispatch={dispatch} />
+          {!planning ? (
+            <>
+              <BrushPalette brush={ui.brush} diamond={diamond} dispatch={dispatch} />
+              <CellEditor temple={temple} derived={derived} cellPos={ui.selectedCell} dispatch={dispatch} />
+              <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} dispatch={dispatch} />
+            </>
           ) : (
-            <RecommendationPanel
-              temple={temple}
-              derived={derived}
-              recommendation={rec}
-              route={route}
-              phase={boss ? PHASE_LABEL[boss.phase] : undefined}
-              advice={boss?.advice ?? []}
-              shown={shown}
-              isPreview={isPreview}
-              selectedCard={ui.selectedCard}
-              selectedCell={ui.selectedCell}
-              dispatch={dispatch}
-            />
+            <>
+              <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} hints={hand} dispatch={dispatch} />
+              <RecommendationPanel
+                temple={temple}
+                derived={derived}
+                recommendation={rec}
+                route={route}
+                phase={boss ? PHASE_LABEL[boss.phase] : undefined}
+                advice={boss?.advice ?? []}
+                shown={shown}
+                isPreview={isPreview}
+                selectedCard={ui.selectedCard}
+                selectedCell={ui.selectedCell}
+                dispatch={dispatch}
+              />
+            </>
           )}
           <WarningsPanel warnings={derived.warnings} dispatch={dispatch} />
           <TemplePanel temple={temple} dispatch={dispatch} />

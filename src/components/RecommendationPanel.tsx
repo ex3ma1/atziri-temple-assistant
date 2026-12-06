@@ -4,8 +4,9 @@ import type { Action } from '../state/store'
 import type { DerivedTemple } from '../engine/derive'
 import type { CandidateEval, Recommendation, RoutePreview, Tag } from '../optimizer/types'
 import { getRoom, type RoomDef } from '../domain/catalog'
-import { parseCard } from '../domain/cards'
+import { MAX_CARDS, cardForCell, parseCard } from '../domain/cards'
 import { cellLabel } from '../domain/coords'
+import { getCell } from '../domain/state'
 import { CONVERSIONS } from '../data/interactions'
 import { CellDetails, upgradeSummary } from './CellDetails'
 import { roman } from './visuals'
@@ -162,8 +163,39 @@ export function RecommendationPanel({ temple, derived, recommendation: rec, rout
         </details>
       )}
 
-      {selectedCell && !card && <CellDetails temple={temple} derived={derived} at={selectedCell} />}
+      {selectedCell && !card && (
+        <>
+          <CellDetails temple={temple} derived={derived} at={selectedCell} />
+          <TileActions temple={temple} at={selectedCell} dispatch={dispatch} />
+        </>
+      )}
     </section>
+  )
+}
+
+/** Taking a placed tile off the grid: back into the hand (when it is a Room Card) or just removed. */
+function TileActions({ temple, at, dispatch }: { temple: TempleState; at: Point; dispatch: Dispatch<Action> }) {
+  const cell = getCell(temple, at.x, at.y)
+  if (cell.kind === 'empty') return null
+  const code = cardForCell(cell)
+  const full = temple.cards.length >= MAX_CARDS
+  const toHand = code !== null && !full
+  return (
+    <div className="tile-actions">
+      {code && (
+        <button
+          className="btn primary small"
+          disabled={full}
+          onClick={() => dispatch({ type: 'cell/remove', x: at.x, y: at.y, toHand: true })}
+          title={full ? 'Your hand already holds 6 cards' : 'Take the tile off the grid and put the card back in your hand'}
+        >
+          ↩ Back to hand {toHand && <kbd>Del</kbd>}
+        </button>
+      )}
+      <button className="btn small" onClick={() => dispatch({ type: 'cell/remove', x: at.x, y: at.y, toHand: false })} title="Take the tile off the grid without returning a card">
+        Remove {!toHand && <kbd>Del</kbd>}
+      </button>
+    </div>
   )
 }
 

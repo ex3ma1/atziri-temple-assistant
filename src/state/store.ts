@@ -1,7 +1,7 @@
-import type { Cell, FarmingTarget, Objective, Point, Progression, TempleState } from '../domain/types'
+import type { Cell, Dir, FarmingTarget, Objective, Point, Progression, TempleState } from '../domain/types'
 import { TRANSCENDENT_PROGRESS } from '../domain/types'
-import { MAX_CARDS, parseCard } from '../domain/cards'
-import { createEmptyTemple, emptyCell, getCell, withCell } from '../domain/state'
+import { MAX_CARDS, cardForCell, exitsCode, normalizeExits, parseCard } from '../domain/cards'
+import { createEmptyTemple, emptyCell, getCell, kindForRoom, withCell } from '../domain/state'
 import { cellLabel, inGrid } from '../domain/coords'
 import { checkPlacement, placementContext } from '../placement/legality'
 import { applyPlacement } from '../placement/apply'
@@ -9,6 +9,12 @@ import { applyPlacement } from '../placement/apply'
 export type Mode = 'plan' | 'edit'
 export type ViewMode = 'diamond' | 'square'
 export type PickerState = { purpose: 'add' } | { purpose: 'replace'; index: number } | null
+/** Edit-mode brush: what a click paints onto a cell while copying a temple from the game. */
+export type Brush =
+  | { kind: 'path'; exits: Dir[] | null }
+  | { kind: 'room'; roomId: string }
+  | { kind: 'slot' }
+  | { kind: 'erase' }
 export interface UiMessage {
   kind: 'info' | 'warn' | 'error'
   text: string
@@ -23,6 +29,7 @@ export interface UiState {
   preview: Point | null
   /** Set after a confirmed placement: the app selects the next best card. */
   autoAdvance: boolean
+  brush: Brush | null
   picker: PickerState
   message: UiMessage | null
 }
@@ -45,6 +52,9 @@ export type Action =
   | { type: 'cell/set'; cell: Cell }
   | { type: 'cell/clear'; x: number; y: number }
   | { type: 'cell/toggleRestrictedSlot'; x: number; y: number }
+  | { type: 'cell/paint'; x: number; y: number; brush: Brush }
+  /** Takes a tile off the grid; `toHand` puts the matching Room Card back into the hand when possible. */
+  | { type: 'cell/remove'; x: number; y: number; toHand: boolean }
   | { type: 'card/add'; code: string }
   | { type: 'card/replace'; index: number; code: string }
   | { type: 'card/remove'; index: number }
@@ -65,10 +75,11 @@ export type Action =
   | { type: 'ui/preview'; cell: Point | null }
   | { type: 'ui/autoAdvanceDone' }
   | { type: 'ui/picker'; picker: PickerState }
+  | { type: 'ui/brush'; brush: Brush | null }
   | { type: 'ui/message'; message: UiMessage | null }
 
 export function initialUi(): UiState {
-  return { mode: 'plan', view: 'diamond', selectedCard: null, selectedCell: null, preview: null, autoAdvance: false, picker: null, message: null }
+  return { mode: 'plan', view: 'diamond', selectedCard: null, selectedCell: null, preview: null, autoAdvance: false, brush: null, picker: null, message: null }
 }
 
 export function createInitialState(temple?: TempleState | null, message?: UiMessage | null): AppState {
@@ -88,6 +99,8 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'cell/set',
   'cell/clear',
   'cell/toggleRestrictedSlot',
+  'cell/paint',
+  'cell/remove',
   'card/add',
   'card/replace',
   'card/remove',
@@ -149,6 +162,32 @@ function placeCellContent(temple: TempleState, cell: Cell): TempleState {
   return withCell(next, cell)
 }
 
+/** What a brush turns a cell into; null when nothing would change (keeps history clean). */
+function paintCell(old: Cell, brush: Brush): Cell | null {
+  const slot = old.restrictedSlot ? { restrictedSlot: true } : {}
+  const base = { x: old.x, y: old.y, confirmedByUser: true, ...slot }
+  switch (brush.kind) {
+    case 'erase':
+      return old.kind === 'empty' ? null : { ...emptyCell(old.x, old.y), ...slot }
+    case 'slot': {
+      const next: Cell = { ...old }
+      if (old.restrictedSlot) delete next.restrictedSlot
+      else next.restrictedSlot = true
+      return next
+    }
+    case 'path': {
+      const exits = brush.exits ? normalizeExits(brush.exits) : null
+      if (old.kind === 'path' && (exits ? !!old.pathExits && exitsCode(old.pathExits) === exitsCode(exits) : !old.pathExits)) return null
+      return exits ? { ...base, kind: 'path', pathExits: exits } : { ...base, kind: 'path' }
+    }
+    case 'room': {
+      const kind = kindForRoom(brush.roomId)
+      if (!kind || old.roomId === brush.roomId) return null
+      return { ...base, kind, roomId: brush.roomId }
+    }
+  }
+}
+
 function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/undo' | 'history/redo' }>): AppState {
   const { temple, ui } = state
   switch (action.type) {
@@ -168,6 +207,31 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
       if (old.restrictedSlot) delete next.restrictedSlot
       else next.restrictedSlot = true
       return setTemple(state, withCell(temple, next))
+    }
+    case 'cell/paint': {
+      if (!inGrid(action.x, action.y)) return state
+      const painted = paintCell(getCell(temple, action.x, action.y), action.brush)
+      const selectedCell = { x: action.x, y: action.y }
+      if (!painted) return { ...state, ui: { ...ui, selectedCell } }
+      return setTemple(state, placeCellContent(temple, painted), { selectedCell })
+    }
+    case 'cell/remove': {
+      if (!inGrid(action.x, action.y)) return state
+      const old = getCell(temple, action.x, action.y)
+      if (old.kind === 'empty') return state
+      const label = cellLabel(action.x, action.y)
+      const cleared = withCell(temple, { ...emptyCell(action.x, action.y), restrictedSlot: old.restrictedSlot })
+      const code = action.toHand ? cardForCell(old) : null
+      if (code && cleared.cards.length < MAX_CARDS) {
+        // The returned card is selected right away, so its recommendation shows where it fits instead.
+        return setTemple(
+          state,
+          { ...cleared, cards: [...cleared.cards, code] },
+          { selectedCell: null, selectedCard: cleared.cards.length, preview: null, mode: 'plan', message: msg('info', `${label} back in hand — Ctrl+Z to undo`) },
+        )
+      }
+      const why = !action.toHand ? '' : code ? ' (hand is full)' : ' (no matching card)'
+      return setTemple(state, cleared, { selectedCell: null, preview: null, message: msg('info', `${label} removed${why} — Ctrl+Z to undo`) })
     }
     case 'card/add': {
       if (temple.cards.length >= MAX_CARDS) return { ...state, ui: { ...ui, message: msg('warn', 'The console offers at most 6 Room Cards.') } }
@@ -263,6 +327,8 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
       return { ...state, ui: { ...ui, autoAdvance: false } }
     case 'ui/picker':
       return { ...state, ui: { ...ui, picker: action.picker } }
+    case 'ui/brush':
+      return { ...state, ui: { ...ui, brush: action.brush } }
     case 'ui/message':
       return { ...state, ui: { ...ui, message: action.message } }
   }
