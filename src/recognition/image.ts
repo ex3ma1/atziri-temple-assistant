@@ -106,7 +106,12 @@ export function makeTemplate(id: string, icon: RgbaImage, k: number, mode: GreyM
       if (a > 127) mask[j * k + i] = 1
     }
   }
-  // Edges are only trusted where the whole 3×3 neighbourhood is opaque.
+  return templateFromValues(id, values, k, mask)
+}
+
+/** Template from raw k×k grey values (e.g. a patch cut from a screenshot) and the pixels that count. */
+export function templateFromValues(id: string, values: Float32Array, k: number, mask: Uint8Array): IconTemplate | null {
+  // Edges are only trusted where the whole 3×3 neighbourhood is inside the mask.
   const edgeMask = new Uint8Array(k * k)
   for (let j = 1; j < k - 1; j++) {
     for (let i = 1; i < k - 1; i++) {
@@ -119,6 +124,15 @@ export function makeTemplate(id: string, icon: RgbaImage, k: number, mode: GreyM
   const edge = normalise(edges(values, k), edgeMask)
   if (!plain || !edge) return null
   return { id, k, norm: plain.norm, mask, count: plain.count, edgeNorm: edge.norm, edgeMask, edgeCount: edge.count }
+}
+
+/** Disc of radius `r` (fraction of the half-size) — screenshot patches have no alpha, so the icon is cut out round. */
+export function circleMask(k: number, r = 0.85): Uint8Array {
+  const mask = new Uint8Array(k * k)
+  const c = (k - 1) / 2
+  const lim = (r * k) / 2
+  for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if ((i - c) ** 2 + (j - c) ** 2 <= lim * lim) mask[j * k + i] = 1
+  return mask
 }
 
 /**

@@ -780,6 +780,22 @@ code {
 .room-badge image {
   pointer-events: none;
 }
+.tile-label rect {
+  fill: rgba(9, 11, 16, 0.94);
+  stroke: #8a6d3b;
+  stroke-width: 1.2;
+}
+.tile-label-title {
+  fill: #ecd9a6;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.tile-label-sub {
+  fill: #b4bccd;
+  font-size: 12.5px;
+}
 .room-badge .badge-abbr {
   fill: #fff;
   font-weight: 700;
@@ -1333,6 +1349,15 @@ ul.plain li.risk::marker {
 
 /* ---------------------------------------------------------------- screenshot import */
 
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .callout-actions {
   display: flex;
   flex-wrap: wrap;

@@ -1,6 +1,7 @@
 import { GRID_ROOMS } from '../domain/catalog'
 import { type IconTemplate, makeTemplate } from './image'
 import { TEMPLATE_K } from './console'
+import { learnedTemplates } from './learned'
 
 async function decode(src: string): Promise<{ img: HTMLImageElement; data: ImageData }> {
   const img = new Image()
@@ -15,11 +16,15 @@ async function decode(src: string): Promise<{ img: HTMLImageElement; data: Image
   return { img, data: ctx.getImageData(0, 0, canvas.width, canvas.height) }
 }
 
-let templates: Promise<IconTemplate[]> | null = null
+let iconTemplates: Promise<IconTemplate[]> | null = null
 
-/** Templates from the shipped in-game room icons (public/rooms), built once per session. */
+/** Templates from the shipped in-game room icons (built once) plus icons learned from the user's corrections. */
 export function loadTemplates(): Promise<IconTemplate[]> {
-  templates ??= Promise.all(
+  return shippedTemplates().then((shipped) => [...shipped, ...learnedTemplates()])
+}
+
+function shippedTemplates(): Promise<IconTemplate[]> {
+  iconTemplates ??= Promise.all(
     GRID_ROOMS.map(async (r) => {
       try {
         const { data } = await decode(`${import.meta.env.BASE_URL}rooms/${r.id}.webp`)
@@ -29,7 +34,7 @@ export function loadTemplates(): Promise<IconTemplate[]> {
       }
     }),
   ).then((list) => list.flat().filter((t): t is IconTemplate => t !== null))
-  return templates
+  return iconTemplates
 }
 
 export interface Screenshot {

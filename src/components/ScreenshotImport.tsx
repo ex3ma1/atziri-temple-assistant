@@ -5,6 +5,7 @@ import { deriveTemple } from '../engine/derive'
 import { type GeometryAdjust, NO_ADJUST, type Recognition, cellCorners, recognizeConsole } from '../recognition/console'
 import { type Screenshot, imageFromTransfer, loadTemplates, screenshotFromBlob } from '../recognition/browser'
 import { CHECK_BELOW, draftTemple } from '../recognition/draft'
+import { forgetLearned, learnedCount, rememberImport } from '../recognition/learned'
 import { TempleGrid } from './TempleGrid'
 
 interface Props {
@@ -24,6 +25,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
   const [result, setResult] = useState<Recognition | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [learned, setLearned] = useState(() => learnedCount())
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -100,7 +102,8 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
   const ratio = shot ? shot.data.width / shot.data.height : 16 / 9
 
   const apply = () => {
-    if (!draft?.result.ok) return
+    if (!draft?.result.ok || !result) return
+    rememberImport(result)
     const note = draft.check.length ? `Read from screenshot · check ${draft.check.slice(0, 6).join(', ')}${draft.check.length > 6 ? '…' : ''}` : 'Read from screenshot'
     dispatch({ type: 'temple/load', temple: draft.result.state, note })
     onClose()
@@ -183,6 +186,27 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
             ) : null}
             {Math.abs(ratio - 16 / 9) > 0.03 && <span className="warn-text small">Made for 16:9 screenshots — align the grid below if it is off.</span>}
           </div>
+        )}
+        {shot && (
+          <p className="muted small">
+            Wrong room? Fix it after import (Edit → brush) — the app learns how that room looks on your screen.
+            {learned > 0 && (
+              <>
+                {' '}
+                Learned: {learned}.{' '}
+                <button
+                  className="linklike"
+                  onClick={() => {
+                    forgetLearned()
+                    setLearned(0)
+                    setAdjust({ ...adjust })
+                  }}
+                >
+                  Forget
+                </button>
+              </>
+            )}
+          </p>
         )}
 
         {shot && (

@@ -153,7 +153,7 @@ describe('draft from a recognition (MVP tests 17–18)', () => {
       const p = at(label)
       cells[p.y * 9 + p.x] = { ...c, x: p.x, y: p.y }
     }
-    return { geometry: g, cells, features: [], ms: 0 }
+    return { geometry: g, cells, features: [], patches: [], ms: 0 }
   }
 
   it('produces the same schema as manual input, unconfirmed, and keeps the hand and settings', () => {

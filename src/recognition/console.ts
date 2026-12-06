@@ -97,6 +97,8 @@ export interface Recognition {
   geometry: ConsoleGeometry
   cells: CellGuess[]
   features: CellFeatures[]
+  /** K×K grey patch of each cell's icon area, in grid order. */
+  patches: Float32Array[]
   ms: number
 }
 
@@ -106,7 +108,9 @@ const K = TEMPLATE_K
 /** Icon window half-sizes, as a fraction of one cell step (|east|). Covers small UI-scale differences. */
 const ICON_HALVES = [0.25, 0.29, 0.33, 0.37, 0.41, 0.45]
 const ICON_ASPECTS = [1, 0.86]
-const OFFSETS = [-2, 0, 2]
+/** Icons sit a little above the tile centre (measured ≈ 7 px at 1125 p), so the vertical search leans upwards. */
+const OFFSETS_X = [-2, 0, 2]
+const OFFSETS_Y = [-8, -5, -2, 1]
 /** Thresholds measured on in-game captures; see tests/recognition.test.ts. */
 export const ROOM_MIN = 0.55
 export const ARM_MIN = 10
@@ -120,24 +124,40 @@ interface Match {
   score: number
 }
 
-function bestMatches(img: RgbaImage, cx: number, cy: number, halves: number[], templates: readonly IconTemplate[], unit: number): Match[] {
+/** Where on the screen an icon was compared: centre, half-size and vertical squash. */
+interface IconWindow {
+  cx: number
+  cy: number
+  half: number
+  aspect: number
+}
+
+function bestMatches(img: RgbaImage, cx: number, cy: number, halves: number[], templates: readonly IconTemplate[], unit: number): { matches: Match[]; window: IconWindow | null } {
   const best = new Map<string, number>()
+  const px = unit / 71
+  let top = -2
+  let window: IconWindow | null = null
   for (const f of halves) {
     for (const aspect of ICON_ASPECTS) {
-      for (const oy of OFFSETS) {
-        for (const ox of OFFSETS) {
-          const patch = lumPatch(img, cx + ox * (unit / 71), cy + oy * (unit / 71), f * unit, K, aspect)
+      for (const oy of OFFSETS_Y) {
+        for (const ox of OFFSETS_X) {
+          const w = { cx: cx + ox * px, cy: cy + oy * px, half: f * unit, aspect }
+          const patch = lumPatch(img, w.cx, w.cy, w.half, K, aspect)
           const patchEdges = edges(patch, K)
           for (const t of templates) {
             // Plain luminance is sharp on coloured icons; edges hold up on greyed-out (inactive) ones.
             const s = Math.max(maskedNcc(patch, t), edgeNcc(patchEdges, t))
             if (s > (best.get(t.id) ?? -2)) best.set(t.id, s)
+            if (s > top) {
+              top = s
+              window = w
+            }
           }
         }
       }
     }
   }
-  return [...best.entries()].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score)
+  return { matches: [...best.entries()].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score), window }
 }
 
 function meanLum(img: RgbaImage, pts: Array<[number, number]>): number {
@@ -237,11 +257,16 @@ export function recognizeConsole(img: RgbaImage, templates: readonly IconTemplat
   const g = consoleGeometry(img.width, img.height, adjust)
   const unit = Math.hypot(g.east[0], g.east[1])
   const features: CellFeatures[] = []
+  const patches: Float32Array[] = []
   for (let y = 0; y < GRID_SIZE; y++) {
     for (let x = 0; x < GRID_SIZE; x++) {
       const [cx, cy] = cellCenter(g, x, y)
       const detail = detailAt(img, g, cx, cy)
-      const matches = detail >= DETAIL_MIN ? bestMatches(img, cx, cy, ICON_HALVES, templates, unit) : []
+      const found = detail >= DETAIL_MIN ? bestMatches(img, cx, cy, ICON_HALVES, templates, unit) : null
+      const matches = found?.matches ?? []
+      // The icon as it looks on this screen — kept so a correction by the user can teach it (learned.ts).
+      const w = found?.window ?? { cx, cy: cy - 5 * (unit / 71), half: 0.33 * unit, aspect: 1 }
+      patches.push(lumPatch(img, w.cx, w.cy, w.half, K, w.aspect))
       const f: CellFeatures = {
         detail,
         bestRoom: matches[0]?.id ?? null,
@@ -257,5 +282,5 @@ export function recognizeConsole(img: RgbaImage, templates: readonly IconTemplat
   const darkLevel = sortedBg[Math.floor(sortedBg.length / 2)]!
   const cells = features.map((f, i) => classify(i % GRID_SIZE, Math.floor(i / GRID_SIZE), f, darkLevel))
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  return { geometry: g, cells, features, ms: Math.round(t1 - t0) }
+  return { geometry: g, cells, features, patches, ms: Math.round(t1 - t0) }
 }

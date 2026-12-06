@@ -18,6 +18,7 @@ import { CellEditor } from './components/CellEditor'
 import { BrushPalette, brushHint } from './components/BrushPalette'
 import { ScreenshotImport } from './components/ScreenshotImport'
 import { imageFromTransfer } from './recognition/browser'
+import { learnFromTemple } from './recognition/learned'
 import { getCell } from './domain/state'
 import { RecommendationPanel } from './components/RecommendationPanel'
 import { TemplePanel } from './components/TemplePanel'
@@ -72,6 +73,11 @@ export default function App() {
   useEffect(() => {
     const t = window.setTimeout(() => saveCurrentTemple(temple), 250)
     return () => window.clearTimeout(t)
+  }, [temple])
+
+  // Corrections of a screenshot import teach the recognizer how those rooms look on this screen.
+  useEffect(() => {
+    if (learnFromTemple(temple) > 0) dispatch({ type: 'ui/message', message: { kind: 'info', text: 'Got it — screenshot reading will recognise this room next time' } })
   }, [temple])
 
   useEffect(() => {
