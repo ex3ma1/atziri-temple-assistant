@@ -101,16 +101,21 @@ function correlate(L: Lum, cx: number, cy: number, s: number, idx: readonly numb
   return (dot - (sum * tsum) / n) / Math.sqrt(pv * tv)
 }
 
-/** Best placement of the board frame; null when the image cannot hold a board. */
-export function locateBoard(img: RgbaImage): BoardFit | null {
-  const L = downsample(img)
+/**
+ * Best placement of the board frame; null when the image cannot hold a board. `scale`: the UI scale
+ * when already known (the Room Cards panel is drawn at the same scale) — only ±3 % is then searched.
+ */
+export function locateBoard(img: RgbaImage, scale?: number): BoardFit | null {
   const W = img.width
   const H = img.height
   // The tiles span 972·s × 828·s px (the frame a little more); the board is assumed mostly visible and ≥ 30 % of the height.
   const sMax = Math.min((1.05 * H) / 828, (1.05 * W) / 972)
-  const sMin = Math.min(sMax, (0.3 * H) / 828)
+  const sMin = scale ? scale * 0.97 : Math.min(sMax, (0.3 * H) / 828)
+  const sTop = scale ? Math.min(sMax, scale * 1.03) : sMax
+  if (sMin > sTop * 1.0001) return null
+  const L = downsample(img)
   const top: BoardFit[] = []
-  for (let s = sMin; s <= sMax * 1.0001; s *= 1.03) {
+  for (let s = sMin; s <= sTop * 1.0001; s *= 1.03) {
     const stepX = 0.25 * 54 * s
     const stepY = 0.25 * 46 * s
     for (let cy = 380 * s; cy <= H - 380 * s; cy += stepY) {

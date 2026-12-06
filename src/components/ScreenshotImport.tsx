@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react'
 import type { TempleState } from '../domain/types'
 import type { Action, ViewMode } from '../state/store'
 import { deriveTemple } from '../engine/derive'
-import { type GeometryAdjust, LOCATE_MIN, NO_ADJUST, type Recognition, cellCorners, recognizeConsole, scoreCell } from '../recognition/console'
-import { type BoardFit, locateBoard } from '../recognition/locate'
-import { type CardColumn, type CardGuess, cardCodes, locateCards, readCards } from '../recognition/cards'
+import { type GeometryAdjust, NO_ADJUST, type Recognition, cellCorners, recognizeConsole, scoreCell } from '../recognition/console'
+import { type CardColumn, type CardGuess, cardCodes, frameParts } from '../recognition/cards'
+import { type Scan, scanScreenshot } from '../recognition/scan'
 import { PathIcon, RoomIcon } from './Glyphs'
 import { getRoom } from '../domain/catalog'
 import { type Screenshot, imageFromTransfer, loadTemplates, screenshotFromBlob } from '../recognition/browser'
@@ -82,8 +82,8 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
   )
 
   // Recognition takes a few hundred ms: debounce slider moves and let "Reading…" paint first.
-  // The board is located once per screenshot; sliders only fine-tune that position.
-  const fitRef = useRef<{ shot: Screenshot; fit: BoardFit | null } | null>(null)
+  // Board and Room Cards are located once per screenshot; sliders only re-read the grid.
+  const scanRef = useRef<{ shot: Screenshot; scan: Scan } | null>(null)
   useEffect(() => {
     if (!shot) return
     let alive = true
@@ -91,15 +91,17 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
     const timer = window.setTimeout(() => {
       void loadTemplates().then((templates) => {
         if (!alive) return
-        if (fitRef.current?.shot !== shot) fitRef.current = { shot, fit: locateBoard(shot.data) }
-        const fit = fitRef.current.fit && fitRef.current.fit.score >= LOCATE_MIN ? fitRef.current.fit : null
-        const r = recognizeConsole(shot.data, templates, adjust, fit)
-        // The Room Cards panel is found from the board (or the full-screen layout) and read once.
-        const column = locateCards(shot.data, fit)
-        const read = column ? { column, cards: readCards(shot.data, column, templates) } : null
+        const t0 = performance.now()
+        if (scanRef.current?.shot !== shot) scanRef.current = { shot, scan: scanScreenshot(shot.data, templates, mode) }
+        const { fit, hand: read, grid } = scanRef.current.scan
+        const t1 = performance.now()
+        const r = grid ? recognizeConsole(shot.data, templates, adjust, fit) : null
         setHand(read)
         if (import.meta.env.DEV) {
           const w = window as unknown as Record<string, unknown>
+          w.__timing = { scan: Math.round(t1 - t0), grid: Math.round(performance.now() - t1) }
+          w.__frame = (x: number, y: number, s: number, n?: number) => frameParts(shot.data, x, y, s, n)
+          w.__shot = shot.data
           w.__cards = read
           w.__recognition = r
           w.__scoreCell = (x: number, y: number) => scoreCell(shot.data, templates, x, y, adjust, fit)
@@ -125,8 +127,8 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
     : null
   const ratio = shot ? shot.data.width / shot.data.height : 16 / 9
 
-  // Without a found board the grid is only trusted on a full-screen 16:9 capture (default layout).
-  const gridAvailable = !!result && (result.fit !== null || Math.abs(ratio - 16 / 9) <= 0.03)
+  // The grid is read only when the board was found or the capture is full-screen 16:9 (default layout).
+  const gridAvailable = !!result
   const applyGrid = useGrid && gridAvailable && !!draft?.result.ok
   const title = mode === 'cards' ? 'Read Room Cards from screenshot' : 'Read temple from screenshot'
 
@@ -180,17 +182,20 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
           <div className={`shot-body ${useGrid && gridAvailable ? '' : 'single'}`}>
             <div className="shot-frame" style={{ aspectRatio: String(ratio), width: `min(100%, calc(60vh * ${ratio.toFixed(4)}))` }}>
               <img src={shot.url} alt="Screenshot" />
-              {result && (
+              {!busy && (
                 <svg viewBox={`0 0 ${shot.data.width} ${shot.data.height}`} preserveAspectRatio="none" aria-hidden>
-                  {(useGrid && gridAvailable ? result.cells : []).map((c) => {
-                    const check = checkKeys.has(key(c.x, c.y))
-                    if (c.kind === 'empty' && !check) return null
-                    const pts = cellCorners(result.geometry, c.x, c.y)
-                      .map(([x, y]) => `${x},${y}`)
-                      .join(' ')
-                    return <polygon key={key(c.x, c.y)} points={pts} className={`ov ${check ? 'check' : c.kind}`} />
-                  })}
+                  {useGrid &&
+                    result &&
+                    result.cells.map((c) => {
+                      const check = checkKeys.has(key(c.x, c.y))
+                      if (c.kind === 'empty' && !check) return null
+                      const pts = cellCorners(result.geometry, c.x, c.y)
+                        .map(([x, y]) => `${x},${y}`)
+                        .join(' ')
+                      return <polygon key={key(c.x, c.y)} points={pts} className={`ov ${check ? 'check' : c.kind}`} />
+                    })}
                   {hand?.cards.map((c, i) => {
+                    if (c.kind === 'none') return null
                     const { x, y0, step, s } = hand.column
                     const cy = y0 + i * step
                     const pts = `${x + 58 * s},${cy} ${x},${cy + 51 * s} ${x - 58 * s},${cy} ${x},${cy - 51 * s}`
@@ -214,9 +219,9 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
           <div className="shot-summary">
             {busy ? (
               <span className="muted">Reading…</span>
-            ) : counts && !gridAvailable ? (
-              <span className="muted small">No temple board on this screenshot — only the cards are read.</span>
-            ) : counts ? (
+            ) : !counts ? (
+              <span className="muted small">{hand ? 'No temple board on this screenshot — only the cards are read.' : 'No temple board on this screenshot.'}</span>
+            ) : (
               <span>
                 <label className="check small inline-check">
                   <input type="checkbox" checked={useGrid} onChange={(e) => setUseGrid(e.target.checked)} />
@@ -233,11 +238,11 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
                   </>
                 )}
               </span>
-            ) : null}
-            {result && !result.fit && gridAvailable && useGrid && !busy && <span className="warn-text small">Board not found automatically — align the grid below.</span>}
+            )}
+            {result && !result.fit && useGrid && !busy && <span className="warn-text small">Board not found automatically — align the grid below.</span>}
           </div>
         )}
-        {shot && !busy && result && (
+        {shot && !busy && (
           hand ? (
             <div className="shot-cards">
               <label className="check small">
@@ -246,6 +251,7 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
               </label>
               <div className="shot-card-row">
                 {hand.cards.map((c, i) => {
+                  if (c.kind === 'none') return null
                   const low = c.kind === 'unknown' || c.confidence < CHECK_BELOW
                   const name = c.kind === 'room' ? (getRoom(c.roomId)?.cardName ?? c.roomId) : c.kind === 'path' ? `Path ${c.exits.join('')}` : 'Not read — add it by hand'
                   return (
@@ -258,7 +264,7 @@ export function ScreenshotImport({ blob: initialBlob, mode, temple, view, onClos
             </div>
           ) : (
             <p className={`small ${mode === 'cards' ? 'warn-text' : 'muted'}`}>
-              {mode === 'cards' ? 'No Room Cards panel found — include the six cards on the left of the console.' : 'Room Cards panel is not on the screenshot — your hand stays as it is.'}
+              {mode === 'cards' ? 'No Room Cards found — include the card column from the left of the console.' : 'Room Cards panel is not on the screenshot — your hand stays as it is.'}
             </p>
           )
         )}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cardCodes, locateCards, readCards } from '../src/recognition/cards'
+import { cardCodes, findCardColumn, locateCards, readCards } from '../src/recognition/cards'
+import { scanScreenshot } from '../src/recognition/scan'
 import type { RgbaImage } from '../src/recognition/image'
 import type { Dir } from '../src/domain/types'
 import { createInitialState, reducer } from '../src/state/store'
@@ -72,10 +73,37 @@ describe('Room Cards panel', () => {
     const cx = 75 * k + 15
     const top = 70 * k
     closed.forEach((c, i) => drawPathCard(crop, cx, top + i * 112.4 * k, k, c))
-    const col = locateCards(crop, null)!
+    expect(locateCards(crop, null)).toBeNull()
+    const col = findCardColumn(crop)!
     expect(Math.abs(col.s - k)).toBeLessThan(0.02)
     expect(Math.abs(col.x - cx)).toBeLessThan(2.5)
     expect(cardCodes(readCards(crop, col, []))).toEqual(['path:NES', 'path:NESW', 'path:EW', 'path:NS', 'path:NEW', 'path:SW'])
+  })
+
+  it('a crop that ends after the fifth card (or a hand of five) reads five cards', () => {
+    const k = 1.28
+    const crop = canvas(Math.round(160 * k + 40), Math.round(4 * 112.4 * k + 125 * k))
+    const cx = 75 * k + 15
+    const top = 62 * k
+    closed.slice(0, 5).forEach((c, i) => drawPathCard(crop, cx, top + i * 112.4 * k, k, c))
+    const scan = scanScreenshot(crop, [], 'cards')
+    expect(scan.fit).toBeNull()
+    expect(scan.grid).toBe(false)
+    const col = scan.hand!.column
+    expect(Math.abs(col.s - k)).toBeLessThan(0.03)
+    expect(Math.abs(col.y0 - top)).toBeLessThan(3)
+    expect(scan.hand!.cards[5]).toEqual({ kind: 'none' })
+    expect(cardCodes(scan.hand!.cards)).toEqual(['path:NES', 'path:NESW', 'path:EW', 'path:NS', 'path:NEW'])
+    // Pasted with Ctrl+V (temple mode): no board, so the crop is searched for cards after all.
+    expect(cardCodes(scanScreenshot(crop, [], 'temple').hand!.cards)).toHaveLength(5)
+  })
+
+  it('diamond frames that are not cards in a row (e.g. the Medallions panel) are not a hand', () => {
+    const k = 0.9
+    const crop = canvas(Math.round(160 * k + 40), Math.round(5 * 112.4 * k + 140 * k))
+    const cx = 75 * k + 15
+    for (const i of [0, 3]) drawPathCard(crop, cx, 70 * k + i * 112.4 * k, k, [])
+    expect(findCardColumn(crop)).toBeNull()
   })
 })
 
