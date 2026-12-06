@@ -1,0 +1,979 @@
+{
+  "schema_version": "1.0",
+  "game": "Path of Exile 2",
+  "mechanic": "Atziri's Temple / Vaal Temple",
+  "data_patch": "0.5.5",
+  "client_build": "0.5.5.5",
+  "last_checked": "2026-12-06",
+  "notes": [
+    "Tier 4 requires the Atlas notable Transcendent Progress according to ExileDB.",
+    "The source data below is a structured transcription of ExileDB's 0.5.5 cheat sheet; verify against current in-game tooltips after patches.",
+    "Effects are kept in English to preserve source terminology and make matching game strings easier."
+  ],
+  "rooms": [
+    {
+      "id": "garrison",
+      "name": "Garrison",
+      "availability": "present_day",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Guardhouse",
+          "effects": [
+            "8% increased number of Monster Packs"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Barracks",
+          "effects": [
+            "12% increased number of Monster Packs",
+            "Normal Monsters have 10% increased Effectiveness"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Hall of War",
+          "effects": [
+            "16% increased number of Monster Packs",
+            "Normal Monsters have 15% increased Effectiveness"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Warrior Assembly",
+          "effects": [
+            "20% increased number of Monster Packs",
+            "Normal Monsters have 18% increased Effectiveness"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "commander",
+        "armoury"
+      ],
+      "converted_by": [
+        {
+          "room": "synthflesh_lab",
+          "result": "transcendent_barracks"
+        },
+        {
+          "room": "spymaster",
+          "result": "legion_barracks"
+        }
+      ],
+      "upgrades": [
+        "commander"
+      ]
+    },
+    {
+      "id": "commander",
+      "name": "Commander",
+      "availability": "present_day",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Commander's Chamber",
+          "effects": [
+            "Rare Monsters have 10% increased Effectiveness"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Commander's Hall",
+          "effects": [
+            "Rare Monsters have 25% increased Effectiveness"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Commander's Headquarters",
+          "effects": [
+            "Rare Monsters have 35% increased Effectiveness"
+          ],
+          "may_drop_medallions": [
+            "Uromoti",
+            "Zantipi"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Commander's Station",
+          "effects": [
+            "Rare Monsters have 40% increased Effectiveness"
+          ],
+          "may_drop_medallions": [
+            "Uromoti",
+            "Zantipi"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "garrison",
+        "transcendent_barracks"
+      ],
+      "upgrades": [
+        "garrison"
+      ]
+    },
+    {
+      "id": "armoury",
+      "name": "Armoury",
+      "availability": "present_day",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Depot",
+          "effects": [
+            "Humanoid Monsters have 10% increased Effectiveness"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Arsenal",
+          "effects": [
+            "Humanoid Monsters have 25% increased Effectiveness"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Gallery",
+          "effects": [
+            "Humanoid Monsters have 35% increased Effectiveness"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Royal Reserves",
+          "effects": [
+            "Humanoid Monsters have 40% increased Effectiveness"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "smithy",
+        "alchemy_lab"
+      ],
+      "upgrades": [
+        "garrison",
+        "legion_barracks"
+      ]
+    },
+    {
+      "id": "smithy",
+      "name": "Smithy",
+      "availability": "present_day",
+      "power_tiers": 1,
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Bronzeworks",
+          "effects": [
+            "Chests have 15% more Item Rarity"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Chamber of Iron",
+          "effects": [
+            "Chests have 30% more Item Rarity"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Golden Forge",
+          "effects": [
+            "Chests have 45% more Item Rarity"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Immaculate Forge",
+          "effects": [
+            "Chests have 50% more Item Rarity"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "golem_works"
+      ],
+      "upgrades": [
+        "armoury"
+      ]
+    },
+    {
+      "id": "generator",
+      "name": "Generator",
+      "availability": "present_day",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Dynamo",
+          "effects": [
+            "Construct Monsters have 10% increased Effectiveness"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Shrine of Empowerment",
+          "effects": [
+            "Construct Monsters have 25% increased Effectiveness"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Solar Nexus",
+          "effects": [
+            "Construct Monsters have 35% increased Effectiveness",
+            "Area contains an additional Royal Colossus"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Infinite Horizon",
+          "effects": [
+            "Construct Monsters have 40% increased Effectiveness",
+            "Area contains an additional Royal Colossus"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "thaumaturge",
+        "sacrificial_chamber"
+      ],
+      "power_rule": "Generator powers connected path cells; ExileDB describes range as 2 + Generator tier path cells. Powered paths power adjacent rooms. Confirm exact path counting in-game."
+    },
+    {
+      "id": "spymaster",
+      "name": "Spymaster",
+      "availability": "incursion",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Spymaster's Study",
+          "effects": [
+            "8% increased effect of Temple Mods from Generators, Synthflesh Labs, Flesh Surgeons, Transcendent Barracks, and Alchemy Labs"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Hall of Shadows",
+          "effects": [
+            "15% increased effect of Temple Mods from Generators, Synthflesh Labs, Flesh Surgeons, Transcendent Barracks, and Alchemy Labs"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Omnipresent Panopticon",
+          "effects": [
+            "Area contains an additional Unchained Beast",
+            "22% increased effect of Temple Mods from Generators, Synthflesh Labs, Flesh Surgeons, Transcendent Barracks, and Alchemy Labs"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Quipolatl",
+            "Uromoti",
+            "Puhuarte"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Espionage Core",
+          "effects": [
+            "Area contains an additional Unchained Beast",
+            "25% increased effect of Temple Mods from Generators, Synthflesh Labs, Flesh Surgeons, Transcendent Barracks, and Alchemy Labs"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Quipolatl",
+            "Uromoti",
+            "Puhuarte"
+          ]
+        }
+      ],
+      "upgraded_by": [],
+      "upgrades": [
+        "legion_barracks"
+      ],
+      "converts": [
+        {
+          "room": "garrison",
+          "result": "legion_barracks"
+        }
+      ]
+    },
+    {
+      "id": "legion_barracks",
+      "name": "Legion Barracks",
+      "availability": "incursion_conversion",
+      "starts_at_tier": 2,
+      "tiers": [
+        {
+          "tier": 2,
+          "name": "Viper's Loyals",
+          "effects": [
+            "25% increased Rare Monsters"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Elite Legion",
+          "effects": [
+            "35% increased Rare Monsters"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Unmatched Legionnaires",
+          "effects": [
+            "40% increased Rare Monsters"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "armoury",
+        "spymaster"
+      ],
+      "converted_by": [
+        {
+          "room": "synthflesh_lab",
+          "result": "transcendent_barracks"
+        }
+      ]
+    },
+    {
+      "id": "synthflesh_lab",
+      "name": "Synthflesh Lab",
+      "availability": "incursion",
+      "power_tiers": 1,
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Prosthetic Research",
+          "effects": [
+            "Monsters grant 10% increased Experience"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Synthflesh Sanctum",
+          "effects": [
+            "Monsters grant 20% increased Experience"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Crucible of Transcendence",
+          "effects": [
+            "Monsters grant 30% increased Experience"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Supremacy of Function",
+          "effects": [
+            "Monsters grant 35% increased Experience"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "flesh_surgeon"
+      ],
+      "upgrades": [
+        "flesh_surgeon",
+        "transcendent_barracks"
+      ],
+      "converts": [
+        {
+          "room": "garrison",
+          "result": "transcendent_barracks"
+        },
+        {
+          "room": "legion_barracks",
+          "result": "transcendent_barracks"
+        }
+      ]
+    },
+    {
+      "id": "flesh_surgeon",
+      "name": "Flesh Surgeon",
+      "availability": "incursion",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Surgeon's Ward",
+          "effects": [
+            "Unique Monsters have 10% increased Effectiveness"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Surgeon's Theatre",
+          "effects": [
+            "Unique Monsters have 20% increased Effectiveness"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Surgeon's Symphony",
+          "effects": [
+            "Unique Monsters have 30% increased Effectiveness"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Surgical Glory",
+          "effects": [
+            "Unique Monsters have 35% increased Effectiveness"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "synthflesh_lab"
+      ],
+      "special_rule": "Tier equals the highest adjacent Synthflesh Lab tier (confirm from PoE2DB/wiki; generic neighbour-upgrade model is insufficient)."
+    },
+    {
+      "id": "transcendent_barracks",
+      "name": "Transcendent Barracks",
+      "availability": "incursion_conversion",
+      "starts_at_tier": 2,
+      "power_tiers": 1,
+      "tiers": [
+        {
+          "tier": 2,
+          "name": "Steelflesh Quarters",
+          "effects": [
+            "25% increased Magic Monsters"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Collective Legion",
+          "effects": [
+            "35% increased Magic Monsters"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Chamber of the Perfected",
+          "effects": [
+            "40% increased Magic Monsters"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "synthflesh_lab"
+      ],
+      "upgrades": [
+        "commander"
+      ]
+    },
+    {
+      "id": "alchemy_lab",
+      "name": "Alchemy Lab",
+      "availability": "incursion",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Chamber of Souls",
+          "effects": [
+            "10% increased Rarity of Items Dropped by Monsters"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Core Machinarium",
+          "effects": [
+            "25% increased Rarity of Items Dropped by Monsters"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Grand Phylactory",
+          "effects": [
+            "50% increased Gold found in this Area",
+            "35% increased Rarity of Items Dropped by Monsters"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Decorous Phylactory",
+          "effects": [
+            "60% increased Gold found in this Area",
+            "40% increased Rarity of Items Dropped by Monsters"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "thaumaturge"
+      ],
+      "upgrade_cap_from_thaumaturge": 2,
+      "upgrades": [
+        "armoury"
+      ]
+    },
+    {
+      "id": "thaumaturge",
+      "name": "Thaumaturge",
+      "availability": "present_day",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Thaumaturge's Laboratory",
+          "effects": [
+            "8% increased effect of Temple Mods from Corruption Chambers, Treasure Vaults, and Sacrificial Chambers"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Thaumaturge's Cuttery",
+          "effects": [
+            "15% increased effect of Temple Mods from Corruption Chambers, Treasure Vaults, and Sacrificial Chambers"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Thaumaturge's Cathedral",
+          "effects": [
+            "Area contains an additional Quadrilla Sergeant",
+            "22% increased effect of Temple Mods from Corruption Chambers, Treasure Vaults, and Sacrificial Chambers"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Puhuarte"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Thaumaturge's Culmination",
+          "effects": [
+            "Area contains an additional Quadrilla Sergeant",
+            "25% increased effect of Temple Mods from Corruption Chambers, Treasure Vaults, and Sacrificial Chambers"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Puhuarte"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "sacrificial_chamber"
+      ],
+      "upgrades": [
+        "generator",
+        "alchemy_lab",
+        "corruption_chamber"
+      ]
+    },
+    {
+      "id": "golem_works",
+      "name": "Golem Works",
+      "availability": "present_day",
+      "power_tiers": 2,
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Workshop",
+          "effects": [
+            "8% increased effect of Temple Mods from Garrisons, Commanders, Armouries, Smithies, and Legion Barracks"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Automaton Lab",
+          "effects": [
+            "15% increased effect of Temple Mods from Garrisons, Commanders, Armouries, Smithies, and Legion Barracks"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Stone Legion",
+          "effects": [
+            "Area contains an additional Royal Sentinel",
+            "22% increased effect of Temple Mods from Garrisons, Commanders, Armouries, Smithies, and Legion Barracks"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti",
+            "Puhuarte"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Precision of Science",
+          "effects": [
+            "Area contains an additional Royal Sentinel",
+            "25% increased effect of Temple Mods from Garrisons, Commanders, Armouries, and Legion Barracks"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti",
+            "Puhuarte"
+          ]
+        }
+      ],
+      "upgraded_by": [],
+      "power_rule": "+1 tier per Generator powering it, up to 2.",
+      "upgrades": [
+        "smithy"
+      ]
+    },
+    {
+      "id": "corruption_chamber",
+      "name": "Corruption Chamber",
+      "availability": "present_day",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Crimson Hall",
+          "effects": []
+        },
+        {
+          "tier": 2,
+          "name": "Catalyst of Corruption",
+          "effects": []
+        },
+        {
+          "tier": 3,
+          "name": "Locus of Corruption",
+          "effects": [
+            "Area contains an additional Corrupted Abomination"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Rapture of Corruption",
+          "effects": [
+            "Area contains an additional Corrupted Abomination"
+          ]
+        }
+      ],
+      "upgraded_by": [
+        "thaumaturge",
+        "sacrificial_chamber"
+      ]
+    },
+    {
+      "id": "sacrificial_chamber",
+      "name": "Sacrificial Chamber",
+      "availability": "incursion",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Altar of Sacrifice",
+          "effects": [
+            "15% increased amount of Rare Chests"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 2,
+          "name": "Hall of Offerings",
+          "effects": [
+            "30% increased amount of Rare Chests"
+          ],
+          "may_drop_medallions": [
+            "Quipolatl",
+            "Uromoti"
+          ]
+        },
+        {
+          "tier": 3,
+          "name": "Apex of Oblation",
+          "effects": [
+            "45% increased amount of Rare Chests",
+            "Area contains an additional High Priest"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        },
+        {
+          "tier": 4,
+          "name": "Empyrean of Blood",
+          "effects": [
+            "50% increased amount of Rare Chests",
+            "Area contains an additional High Priest"
+          ],
+          "may_drop_medallions": [
+            "Juatalotli",
+            "Hayoxi",
+            "Uromoti",
+            "Estazunti",
+            "Zantipi"
+          ]
+        }
+      ],
+      "upgraded_by": [],
+      "upgrades": [
+        "generator",
+        "thaumaturge",
+        "corruption_chamber"
+      ]
+    }
+  ],
+  "special_rooms": [
+    {
+      "id": "treasure_vault",
+      "name": "Treasure Vault",
+      "tiers": [
+        {
+          "tier": 1,
+          "effects": [
+            "25% increased Rarity of Items Dropped by Monsters"
+          ]
+        }
+      ],
+      "placement": "regular_room"
+    },
+    {
+      "id": "architect_chamber",
+      "name": "Architect's Chamber",
+      "placement": "special_spawn",
+      "notes": "Location is generated; Architect boss encounter."
+    },
+    {
+      "id": "atziri_chamber",
+      "name": "Atziri's Chamber",
+      "placement": "fixed_endpoint",
+      "notes": "Boss room at the far end, fixed in place."
+    },
+    {
+      "id": "currency_vault",
+      "name": "Currency Vault",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "lineage_gems_vault",
+      "name": "Lineage Gems Vault",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "augments_vault",
+      "name": "Augments Vault",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "tablets_vault",
+      "name": "Tablets Vault",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "uniques_vault",
+      "name": "Uniques Vault",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "royal_access_chamber",
+      "name": "Royal Access Chamber",
+      "placement": "restricted_reward",
+      "notes": "Key room required for Atziri access; unlock through Architect progression."
+    },
+    {
+      "id": "extraction_chamber",
+      "name": "Extraction Chamber",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "terraforming_water",
+      "name": "Terraforming Research: Water",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "terraforming_mountain",
+      "name": "Terraforming Research: Mountain",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "terraforming_grass",
+      "name": "Terraforming Research: Grass",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "terraforming_forest",
+      "name": "Terraforming Research: Forest",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "terraforming_swamp",
+      "name": "Terraforming Research: Swamp",
+      "placement": "restricted_reward"
+    },
+    {
+      "id": "terraforming_desert",
+      "name": "Terraforming Research: Desert",
+      "placement": "restricted_reward"
+    }
+  ],
+  "medallions": [
+    {
+      "id": "juatalotli",
+      "name": "Juatalotli's Medallion",
+      "effect": "Prevent the next destabilisation of a room",
+      "confidence": "conflicting_sources",
+      "warning": "ExileDB lists this effect, but WGE notes conflict with 0.5.0 rule changes that rooms can no longer be protected. Do not encode as guaranteed protection without in-game verification."
+    },
+    {
+      "id": "hayoxi",
+      "name": "Hayoxi's Medallion",
+      "effect": "Reroll a Restricted Room"
+    },
+    {
+      "id": "quipolatl",
+      "name": "Quipolatl's Medallion",
+      "effect": "Increase a room's tier by 1; does not stack"
+    },
+    {
+      "id": "uromoti",
+      "name": "Uromoti's Medallion",
+      "effect": "Add the room named on the medallion"
+    },
+    {
+      "id": "estazunti",
+      "name": "Estazunti's Medallion",
+      "effect": "Place an additional Restricted Room Card after defeating the Architect"
+    },
+    {
+      "id": "puhuarte",
+      "name": "Puhuarte's Medallion",
+      "effect": "Reroll available regular Room Cards; cannot reroll Restricted Room Cards"
+    },
+    {
+      "id": "zantipi",
+      "name": "Zantipi's Medallion",
+      "effect": "Add one random Waystone modifier to the Temple; modifier count decays by one per 10 temples opened, maximum 8"
+    }
+  ]
+}

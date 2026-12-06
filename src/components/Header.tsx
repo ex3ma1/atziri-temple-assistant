@@ -1,0 +1,85 @@
+import type { Dispatch } from 'react'
+import type { FarmingTarget, TempleState } from '../domain/types'
+import type { Action, Mode, ViewMode } from '../state/store'
+import { DATA_PATCH } from '../domain/catalog'
+
+interface Props {
+  temple: TempleState
+  mode: Mode
+  view: ViewMode
+  dispatch: Dispatch<Action>
+}
+
+const TARGETS: Array<[FarmingTarget, string]> = [
+  ['balanced', 'Balanced'],
+  ['currency', 'Currency'],
+  ['lineage_gems', 'Lineage Gems'],
+  ['crafting', 'Crafting'],
+  ['experience', 'Experience'],
+]
+
+export function Header({ temple, mode, view, dispatch }: Props) {
+  const mismatch = temple.gameVersion !== DATA_PATCH
+  return (
+    <header className="app-header">
+      <div className="brand">
+        <span className="brand-mark" aria-hidden>
+          ◆
+        </span>
+        <div>
+          <h1>Atziri Temple Assistant</h1>
+          <span className={`patch-badge ${mismatch ? 'bad' : ''}`} title="Version of the knowledge base the rules come from">
+            data {DATA_PATCH}
+          </span>
+        </div>
+      </div>
+
+      <div className="controls">
+        <div className="segmented" role="radiogroup" aria-label="Objective">
+          <button role="radio" aria-checked={temple.objective === 'boss_rush'} className={temple.objective === 'boss_rush' ? 'active' : ''} onClick={() => dispatch({ type: 'temple/objective', objective: 'boss_rush' })}>
+            Boss Rush
+          </button>
+          <button role="radio" aria-checked={temple.objective === 'farming'} className={temple.objective === 'farming' ? 'active' : ''} onClick={() => dispatch({ type: 'temple/objective', objective: 'farming' })}>
+            Farming
+          </button>
+        </div>
+        {temple.objective === 'farming' && (
+          <select className="input compact" aria-label="Farming target" value={temple.farmingTarget} onChange={(e) => dispatch({ type: 'temple/farmingTarget', target: e.target.value as FarmingTarget })}>
+            {TARGETS.map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <div className="segmented" role="radiogroup" aria-label="Mode">
+          <button role="radio" aria-checked={mode === 'plan'} className={mode === 'plan' ? 'active' : ''} onClick={() => dispatch({ type: 'ui/mode', mode: 'plan' })} title="Select cards and place them">
+            Plan
+          </button>
+          <button role="radio" aria-checked={mode === 'edit'} className={mode === 'edit' ? 'active' : ''} onClick={() => dispatch({ type: 'ui/mode', mode: 'edit' })} title="Copy your in-game temple cell by cell">
+            Edit
+          </button>
+        </div>
+
+        <div className="segmented" role="radiogroup" aria-label="Grid view">
+          <button role="radio" aria-checked={view === 'diamond'} className={view === 'diamond' ? 'active' : ''} onClick={() => dispatch({ type: 'ui/view', view: 'diamond' })} title="Rotated like the in-game console (Foyer bottom-left)">
+            ◇ Game
+          </button>
+          <button role="radio" aria-checked={view === 'square'} className={view === 'square' ? 'active' : ''} onClick={() => dispatch({ type: 'ui/view', view: 'square' })} title="Square grid (Foyer at the bottom)">
+            □ Square
+          </button>
+        </div>
+
+        <button
+          className="btn ghost"
+          onClick={() => {
+            if (window.confirm('Clear the whole grid and the card hand? Settings are kept.')) dispatch({ type: 'temple/reset' })
+          }}
+        >
+          New temple
+        </button>
+      </div>
+    </header>
+  )
+}

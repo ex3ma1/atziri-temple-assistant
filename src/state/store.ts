@@ -1,0 +1,200 @@
+import type { Cell, FarmingTarget, Objective, Point, Progression, TempleState } from '../domain/types'
+import { TRANSCENDENT_PROGRESS } from '../domain/types'
+import { MAX_CARDS, parseCard } from '../domain/cards'
+import { createEmptyTemple, emptyCell, getCell, withCell } from '../domain/state'
+import { cellLabel, inGrid } from '../domain/coords'
+import { checkPlacement, placementContext } from '../placement/legality'
+import { applyPlacement } from '../placement/apply'
+
+export type Mode = 'plan' | 'edit'
+export type ViewMode = 'diamond' | 'square'
+export type PickerState = { purpose: 'add' } | { purpose: 'replace'; index: number } | null
+export interface UiMessage {
+  kind: 'info' | 'warn' | 'error'
+  text: string
+}
+
+export interface UiState {
+  mode: Mode
+  view: ViewMode
+  selectedCard: number | null
+  selectedCell: Point | null
+  /** Alternative cell the user is previewing instead of the recommended one. */
+  preview: Point | null
+  /** Set after a confirmed placement: the app selects the next best card. */
+  autoAdvance: boolean
+  picker: PickerState
+  message: UiMessage | null
+}
+
+export interface AppState {
+  temple: TempleState
+  ui: UiState
+}
+
+export type Action =
+  | { type: 'cell/set'; cell: Cell }
+  | { type: 'cell/clear'; x: number; y: number }
+  | { type: 'cell/toggleRestrictedSlot'; x: number; y: number }
+  | { type: 'card/add'; code: string }
+  | { type: 'card/replace'; index: number; code: string }
+  | { type: 'card/remove'; index: number }
+  | { type: 'card/clearAll' }
+  | { type: 'card/place'; index: number; x: number; y: number; confirm?: boolean }
+  | { type: 'temple/objective'; objective: Objective }
+  | { type: 'temple/farmingTarget'; target: FarmingTarget }
+  | { type: 'temple/progression'; patch: Partial<Progression> }
+  | { type: 'temple/settings'; gameVersion?: string; templeAreaLevel?: number | null; transcendentProgress?: boolean }
+  | { type: 'temple/load'; temple: TempleState }
+  | { type: 'temple/reset' }
+  | { type: 'ui/mode'; mode: Mode }
+  | { type: 'ui/view'; view: ViewMode }
+  | { type: 'ui/selectCard'; index: number | null }
+  | { type: 'ui/selectCell'; cell: Point | null }
+  | { type: 'ui/preview'; cell: Point | null }
+  | { type: 'ui/autoAdvanceDone' }
+  | { type: 'ui/picker'; picker: PickerState }
+  | { type: 'ui/message'; message: UiMessage | null }
+
+export function initialUi(): UiState {
+  return { mode: 'plan', view: 'diamond', selectedCard: null, selectedCell: null, preview: null, autoAdvance: false, picker: null, message: null }
+}
+
+export function createInitialState(temple?: TempleState | null): AppState {
+  return { temple: temple ?? createEmptyTemple(), ui: initialUi() }
+}
+
+function msg(kind: UiMessage['kind'], text: string): UiMessage {
+  return { kind, text }
+}
+
+function setTemple(state: AppState, temple: TempleState, ui?: Partial<UiState>): AppState {
+  return { temple, ui: { ...state.ui, ...ui } }
+}
+
+/** The Architect's Chamber is unique (GRID-7): placing it moves it. */
+function placeCellContent(temple: TempleState, cell: Cell): TempleState {
+  let next = temple
+  if (cell.roomId === 'architect_chamber') {
+    for (const c of temple.grid) {
+      if (c.roomId === 'architect_chamber' && (c.x !== cell.x || c.y !== cell.y)) {
+        next = withCell(next, { ...emptyCell(c.x, c.y), restrictedSlot: c.restrictedSlot })
+      }
+    }
+  }
+  return withCell(next, cell)
+}
+
+export function reducer(state: AppState, action: Action): AppState {
+  const { temple, ui } = state
+  switch (action.type) {
+    case 'cell/set': {
+      if (!inGrid(action.cell.x, action.cell.y)) return state
+      return setTemple(state, placeCellContent(temple, action.cell))
+    }
+    case 'cell/clear': {
+      if (!inGrid(action.x, action.y)) return state
+      const old = getCell(temple, action.x, action.y)
+      return setTemple(state, withCell(temple, { ...emptyCell(action.x, action.y), restrictedSlot: old.restrictedSlot }))
+    }
+    case 'cell/toggleRestrictedSlot': {
+      if (!inGrid(action.x, action.y)) return state
+      const old = getCell(temple, action.x, action.y)
+      const next: Cell = { ...old }
+      if (old.restrictedSlot) delete next.restrictedSlot
+      else next.restrictedSlot = true
+      return setTemple(state, withCell(temple, next))
+    }
+    case 'card/add': {
+      if (temple.cards.length >= MAX_CARDS) return { ...state, ui: { ...ui, message: msg('warn', 'The console offers at most 6 Room Cards.') } }
+      if (!parseCard(action.code)) return { ...state, ui: { ...ui, message: msg('error', `Unknown card "${action.code}".`) } }
+      return setTemple(state, { ...temple, cards: [...temple.cards, action.code] }, { picker: null, selectedCard: temple.cards.length })
+    }
+    case 'card/replace': {
+      if (action.index < 0 || action.index >= temple.cards.length || !parseCard(action.code)) return state
+      const cards = temple.cards.slice()
+      cards[action.index] = action.code
+      return setTemple(state, { ...temple, cards }, { picker: null, selectedCard: action.index, preview: null })
+    }
+    case 'card/remove': {
+      if (action.index < 0 || action.index >= temple.cards.length) return state
+      const cards = temple.cards.filter((_, i) => i !== action.index)
+      const sel = ui.selectedCard
+      const selectedCard = sel === null || sel === action.index ? null : sel > action.index ? sel - 1 : sel
+      return setTemple(state, { ...temple, cards }, { selectedCard, preview: null })
+    }
+    case 'card/clearAll':
+      return setTemple(state, { ...temple, cards: [] }, { selectedCard: null })
+    case 'card/place': {
+      const code = temple.cards[action.index]
+      const card = code === undefined ? null : parseCard(code)
+      if (!card || !inGrid(action.x, action.y)) return state
+      // Legality lives in the rules engine only (architecture §1.4).
+      const verdict = checkPlacement(placementContext(temple), card, action.x, action.y)
+      const label = cellLabel(action.x, action.y)
+      if (!verdict.lenient.legal) {
+        const v = verdict.lenient.violations[0]
+        return { ...state, ui: { ...ui, message: msg('error', `Can't place at ${label}: ${v?.message ?? 'illegal'} (${v?.rule ?? '?'})`) } }
+      }
+      const applied = applyPlacement({ ...temple, cards: temple.cards.filter((_, i) => i !== action.index) }, card, action.x, action.y)
+      const converted = applied.events.filter((e) => e.kind === 'converted').length
+      const unverified = !verdict.strict.legal
+      const text = unverified
+        ? `Placed at ${label} — unverified rule (${verdict.strict.violations[0]?.rule ?? '?'})`
+        : `Placed at ${label}${converted ? ` · ${converted} room converted` : ''}`
+      return setTemple(state, applied.state, {
+        selectedCard: null,
+        selectedCell: { x: action.x, y: action.y },
+        preview: null,
+        autoAdvance: action.confirm === true && applied.state.cards.length > 0,
+        message: msg(unverified || applied.events.some((e) => e.kind === 'uncertain') ? 'warn' : 'info', text),
+      })
+    }
+    case 'temple/objective':
+      return setTemple(state, { ...temple, objective: action.objective }, { preview: null })
+    case 'temple/farmingTarget':
+      return setTemple(state, { ...temple, farmingTarget: action.target }, { preview: null })
+    case 'temple/progression':
+      return setTemple(state, { ...temple, progression: { ...temple.progression, ...action.patch } })
+    case 'temple/settings': {
+      let next = temple
+      if (action.gameVersion !== undefined) next = { ...next, gameVersion: action.gameVersion.trim() || temple.patch }
+      if (action.templeAreaLevel !== undefined) {
+        const lvl = action.templeAreaLevel
+        next = { ...next, templeAreaLevel: lvl === null || !Number.isFinite(lvl) ? undefined : Math.max(1, Math.min(100, Math.round(lvl))) }
+      }
+      if (action.transcendentProgress !== undefined) {
+        const others = next.atlasNotables.filter((n) => n !== TRANSCENDENT_PROGRESS)
+        next = { ...next, atlasNotables: action.transcendentProgress ? [...others, TRANSCENDENT_PROGRESS] : others }
+      }
+      return setTemple(state, next)
+    }
+    case 'temple/load':
+      return { temple: action.temple, ui: { ...initialUi(), mode: ui.mode, view: ui.view } }
+    case 'temple/reset': {
+      const fresh = createEmptyTemple()
+      return {
+        temple: { ...fresh, gameVersion: temple.gameVersion, atlasNotables: temple.atlasNotables, templeAreaLevel: temple.templeAreaLevel, objective: temple.objective, farmingTarget: temple.farmingTarget },
+        ui: { ...initialUi(), mode: ui.mode, view: ui.view },
+      }
+    }
+    case 'ui/mode':
+      return { ...state, ui: { ...ui, mode: action.mode, selectedCard: action.mode === 'edit' ? null : ui.selectedCard } }
+    case 'ui/view':
+      return { ...state, ui: { ...ui, view: action.view } }
+    case 'ui/selectCard': {
+      const index = action.index !== null && action.index >= 0 && action.index < temple.cards.length ? action.index : null
+      return { ...state, ui: { ...ui, selectedCard: index, preview: null, mode: index !== null ? 'plan' : ui.mode } }
+    }
+    case 'ui/selectCell':
+      return { ...state, ui: { ...ui, selectedCell: action.cell } }
+    case 'ui/preview':
+      return { ...state, ui: { ...ui, preview: action.cell } }
+    case 'ui/autoAdvanceDone':
+      return { ...state, ui: { ...ui, autoAdvance: false } }
+    case 'ui/picker':
+      return { ...state, ui: { ...ui, picker: action.picker } }
+    case 'ui/message':
+      return { ...state, ui: { ...ui, message: action.message } }
+  }
+}
