@@ -22,8 +22,38 @@ export function sample(img: RgbaImage, x: number, y: number, c: number): number 
   return top * (1 - fy) + bottom * fy
 }
 
+/** Luminance plane per image, computed once — patch sampling is the hot loop of recognition. */
+const planes = new WeakMap<RgbaImage, Float32Array>()
+
+function lumaPlane(img: RgbaImage): Float32Array {
+  let p = planes.get(img)
+  if (!p) {
+    p = new Float32Array(img.width * img.height)
+    const d = img.data
+    for (let i = 0; i < p.length; i++) p[i] = 0.299 * d[i * 4]! + 0.587 * d[i * 4 + 1]! + 0.114 * d[i * 4 + 2]!
+    planes.set(img, p)
+  }
+  return p
+}
+
 export function lum(img: RgbaImage, x: number, y: number): number {
-  return 0.299 * sample(img, x, y, 0) + 0.587 * sample(img, x, y, 1) + 0.114 * sample(img, x, y, 2)
+  const p = lumaPlane(img)
+  const w = img.width
+  const h = img.height
+  let x0 = Math.floor(x)
+  let y0 = Math.floor(y)
+  let fx = x - x0
+  let fy = y - y0
+  if (x0 < 0) (x0 = 0), (fx = 0)
+  else if (x0 >= w - 1) (x0 = w - 1), (fx = 0)
+  if (y0 < 0) (y0 = 0), (fy = 0)
+  else if (y0 >= h - 1) (y0 = h - 1), (fy = 0)
+  const o = y0 * w + x0
+  const right = fx > 0 ? 1 : 0
+  const down = fy > 0 ? w : 0
+  const top = p[o]! * (1 - fx) + p[o + right]! * fx
+  const bottom = p[o + down]! * (1 - fx) + p[o + down + right]! * fx
+  return top * (1 - fy) + bottom * fy
 }
 
 /**
@@ -40,12 +70,20 @@ function grey(img: RgbaImage, x: number, y: number, mode: GreyMode): number {
   return mode === 'mean' ? (r + g + b) / 3 : Math.max(r, g, b)
 }
 
-/** k×k grey samples over a window of half-width `half` and half-height `half * aspect`. */
+/**
+ * k×k grey samples over a window of half-width `half` and half-height `half * aspect`. Each sample
+ * averages a 2×2 spread inside its cell, so fine detail does not alias differently at each resolution.
+ */
 export function lumPatch(img: RgbaImage, cx: number, cy: number, half: number, k: number, aspect = 1, mode: GreyMode = 'luma'): Float32Array {
   const out = new Float32Array(k * k)
+  const dx = half / k / 2
+  const dy = (half * aspect) / k / 2
   for (let j = 0; j < k; j++) {
     const y = cy + ((2 * j + 1) / k - 1) * half * aspect
-    for (let i = 0; i < k; i++) out[j * k + i] = grey(img, cx + ((2 * i + 1) / k - 1) * half, y, mode)
+    for (let i = 0; i < k; i++) {
+      const x = cx + ((2 * i + 1) / k - 1) * half
+      out[j * k + i] = (grey(img, x - dx, y - dy, mode) + grey(img, x + dx, y - dy, mode) + grey(img, x - dx, y + dy, mode) + grey(img, x + dx, y + dy, mode)) / 4
+    }
   }
   return out
 }

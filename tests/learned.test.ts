@@ -27,7 +27,7 @@ function recognition(guesses: Record<string, string | null>): Recognition {
     const p = at(label)
     cells[p.y * 9 + p.x] = id ? { x: p.x, y: p.y, kind: 'room', roomId: id, score: 0.5, runnerUp: null, confidence: 0 } : { x: p.x, y: p.y, kind: 'empty', confidence: 1 }
   }
-  return { geometry: consoleGeometry(2000, 1125), cells, features: [], patches, ms: 0 }
+  return { geometry: consoleGeometry(2000, 1125), cells, features: [], patches, fit: null, ms: 0 }
 }
 
 describe('icons learned from corrections', () => {

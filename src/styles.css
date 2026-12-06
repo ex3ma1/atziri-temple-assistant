@@ -1390,7 +1390,7 @@ ul.plain li.risk::marker {
 }
 .shot-frame {
   position: relative;
-  width: 100%;
+  justify-self: center;
   border-radius: 8px;
   overflow: hidden;
   background: #000;

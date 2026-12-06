@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type Dispatch } from 'react'
 import type { TempleState } from '../domain/types'
 import type { Action, ViewMode } from '../state/store'
 import { deriveTemple } from '../engine/derive'
-import { type GeometryAdjust, NO_ADJUST, type Recognition, cellCorners, recognizeConsole, scoreCell } from '../recognition/console'
+import { type GeometryAdjust, LOCATE_MIN, NO_ADJUST, type Recognition, cellCorners, recognizeConsole, scoreCell } from '../recognition/console'
+import { type BoardFit, locateBoard } from '../recognition/locate'
 import { type Screenshot, imageFromTransfer, loadTemplates, screenshotFromBlob } from '../recognition/browser'
 import { CHECK_BELOW, draftTemple } from '../recognition/draft'
 import { forgetLearned, learnedCount, rememberImport } from '../recognition/learned'
@@ -73,6 +74,8 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
   )
 
   // Recognition takes a few hundred ms: debounce slider moves and let "Reading…" paint first.
+  // The board is located once per screenshot; sliders only fine-tune that position.
+  const fitRef = useRef<{ shot: Screenshot; fit: BoardFit | null } | null>(null)
   useEffect(() => {
     if (!shot) return
     let alive = true
@@ -80,11 +83,13 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
     const timer = window.setTimeout(() => {
       void loadTemplates().then((templates) => {
         if (!alive) return
-        const r = recognizeConsole(shot.data, templates, adjust)
+        if (fitRef.current?.shot !== shot) fitRef.current = { shot, fit: locateBoard(shot.data) }
+        const fit = fitRef.current.fit && fitRef.current.fit.score >= LOCATE_MIN ? fitRef.current.fit : null
+        const r = recognizeConsole(shot.data, templates, adjust, fit)
         if (import.meta.env.DEV) {
           const w = window as unknown as Record<string, unknown>
           w.__recognition = r
-          w.__scoreCell = (x: number, y: number) => scoreCell(shot.data, templates, x, y, adjust)
+          w.__scoreCell = (x: number, y: number) => scoreCell(shot.data, templates, x, y, adjust, fit)
         }
         setResult(r)
         setBusy(false)
@@ -145,7 +150,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
           </button>
         ) : (
           <div className="shot-body">
-            <div className="shot-frame" style={{ aspectRatio: String(ratio) }}>
+            <div className="shot-frame" style={{ aspectRatio: String(ratio), width: `min(100%, calc(60vh * ${ratio.toFixed(4)}))` }}>
               <img src={shot.url} alt="Screenshot" />
               {result && (
                 <svg viewBox={`0 0 ${shot.data.width} ${shot.data.height}`} preserveAspectRatio="none" aria-hidden>
@@ -188,7 +193,7 @@ export function ScreenshotImport({ blob: initialBlob, temple, view, onClose, dis
                 )}
               </span>
             ) : null}
-            {Math.abs(ratio - 16 / 9) > 0.03 && <span className="warn-text small">Made for 16:9 screenshots — align the grid below if it is off.</span>}
+            {result && !result.fit && !busy && <span className="warn-text small">Board not found automatically — align the grid below.</span>}
           </div>
         )}
         {shot && (

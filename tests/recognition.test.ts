@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ConsoleGeometry, type Recognition, TEMPLATE_K, cellCenter, consoleGeometry, recognizeConsole } from '../src/recognition/console'
+import { type ConsoleGeometry, NO_ADJUST, type Recognition, TEMPLATE_K, cellCenter, consoleGeometry, recognizeConsole } from '../src/recognition/console'
 import { type RgbaImage, makeTemplate } from '../src/recognition/image'
 import { draftTemple } from '../src/recognition/draft'
 import { createEmptyTemple, getCell } from '../src/domain/state'
@@ -112,7 +112,7 @@ describe('recognition (synthetic console)', () => {
   paintPath(img, g, 'E2', 'NESW')
   paintPath(img, g, 'F4', 'NE')
   const templates = [makeTemplate('ring_room', RING, TEMPLATE_K)!, makeTemplate('stripe_room', STRIPES, TEMPLATE_K)!]
-  const r = recognizeConsole(img, templates)
+  const r = recognizeConsole(img, templates, NO_ADJUST, null)
   const cell = (label: string) => r.cells.find((c) => c.x === at(label).x && c.y === at(label).y)!
 
   it('finds rooms by their icon, confidently', () => {
@@ -140,7 +140,7 @@ describe('recognition (synthetic console)', () => {
     const shot = blank(W, H, 18)
     paintRoom(shot, g, 'C5', CROSS)
     paintRoom(shot, g, 'G4', DOT)
-    const cells = recognizeConsole(shot, [makeTemplate('cross_vault', CROSS, TEMPLATE_K)!, makeTemplate('dot_vault', DOT, TEMPLATE_K)!]).cells
+    const cells = recognizeConsole(shot, [makeTemplate('cross_vault', CROSS, TEMPLATE_K)!, makeTemplate('dot_vault', DOT, TEMPLATE_K)!], NO_ADJUST, null).cells
     const at2 = (l: string) => cells.find((c) => c.x === at(l).x && c.y === at(l).y)
     expect(at2('C5')).toMatchObject({ kind: 'room', roomId: 'cross_vault' })
     expect(at2('G4')).toMatchObject({ kind: 'room', roomId: 'dot_vault' })
@@ -149,7 +149,7 @@ describe('recognition (synthetic console)', () => {
   it('a framed tile with an unknown icon is still a room, flagged for checking', () => {
     const odd = blank(W, H, 18)
     paintRoom(odd, g, 'C5', icon((dx, dy) => (Math.abs(dx) < 6 || Math.abs(dy) < 6 ? 210 : 50)))
-    const c = recognizeConsole(odd, templates).cells.find((x) => x.x === at('C5').x && x.y === at('C5').y)!
+    const c = recognizeConsole(odd, templates, NO_ADJUST, null).cells.find((x) => x.x === at('C5').x && x.y === at('C5').y)!
     expect(c.kind).toBe('room')
     expect(c.confidence).toBeLessThan(0.5)
   })
@@ -166,7 +166,7 @@ describe('draft from a recognition (MVP tests 17–18)', () => {
       const p = at(label)
       cells[p.y * 9 + p.x] = { ...c, x: p.x, y: p.y }
     }
-    return { geometry: g, cells, features: [], patches: [], ms: 0 }
+    return { geometry: g, cells, features: [], patches: [], fit: null, ms: 0 }
   }
 
   it('produces the same schema as manual input, unconfirmed, and keeps the hand and settings', () => {

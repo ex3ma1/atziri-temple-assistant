@@ -1,6 +1,7 @@
 import type { Dir } from '../domain/types'
 import { DIRS, GRID_SIZE } from '../domain/coords'
 import { INNER, type IconTemplate, type RgbaImage, edgeNcc, edges, innerNcc, lum, lumPatch, maskedNcc } from './image'
+import { type BoardFit, locateBoard } from './locate'
 
 /**
  * Where the Temple Console grid sits on a screenshot. Measured on a 16:9 capture of PoE2 0.5.5
@@ -28,14 +29,18 @@ export const NO_ADJUST: GeometryAdjust = { dx: 0, dy: 0, scale: 1 }
 
 const REF_H = 1125
 
-export function consoleGeometry(width: number, height: number, adjust: GeometryAdjust = NO_ADJUST): ConsoleGeometry {
-  const s = height / REF_H
+/**
+ * Grid placement. With a lattice fit (locate.ts) the board can be anywhere in the image at any size;
+ * without one, a full-screen 16:9 capture is assumed (board centred, scale from the height).
+ */
+export function consoleGeometry(width: number, height: number, adjust: GeometryAdjust = NO_ADJUST, fit?: BoardFit | null): ConsoleGeometry {
+  const s = fit ? fit.s : height / REF_H
   const k = s * adjust.scale
   return {
     width,
     height,
-    cx: width / 2 + adjust.dx,
-    cy: 545 * s + adjust.dy,
+    cx: (fit ? fit.cx : width / 2) + adjust.dx,
+    cy: (fit ? fit.cy : 545 * s) + adjust.dy,
     east: [54 * k, 46 * k],
     north: [54 * k, -46 * k],
   }
@@ -99,8 +104,13 @@ export interface Recognition {
   features: CellFeatures[]
   /** K×K grey patch of each cell's icon area, in grid order. */
   patches: Float32Array[]
+  /** Where the board was found; null = not found, the full-screen 16:9 layout was assumed. */
+  fit: BoardFit | null
   ms: number
 }
+
+/** Minimum correlation with the frame template to trust an automatic board position. */
+export const LOCATE_MIN = 0.45
 
 /** Resolution of icon comparisons (K×K samples); templates must be built with the same value. */
 export const TEMPLATE_K = 20
@@ -151,6 +161,32 @@ function bestMatches(img: RgbaImage, cx: number, cy: number, halves: number[], t
             if (s > top) {
               top = s
               window = w
+            }
+          }
+        }
+      }
+    }
+  }
+  // The search grid is 3 px coarse: polish the leaders' windows to the pixel and ±4 % size.
+  const leaders = [...best.entries()].sort((p, q) => q[1].score - p[1].score).slice(0, 6)
+  for (const [id, entry] of leaders) {
+    const own = templates.filter((t) => t.id === id)
+    const start = entry.w
+    for (const hf of [0.96, 1, 1.04]) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const w = { cx: start.cx + dx * px, cy: start.cy + dy * px, half: start.half * hf, aspect: start.aspect }
+          const patch = lumPatch(img, w.cx, w.cy, w.half, K, w.aspect)
+          const patchEdges = edges(patch, K)
+          for (const t of own) {
+            const s = Math.max(maskedNcc(patch, t), edgeNcc(patchEdges, t))
+            if (s > entry.score) {
+              entry.score = s
+              entry.w = w
+              if (s > top) {
+                top = s
+                window = w
+              }
             }
           }
         }
@@ -233,10 +269,13 @@ function clamp01(v: number): number {
  * brighter than on Path or empty tiles. Measured against the median tile (most tiles are empty).
  */
 export const FRAME_MIN = 20
+/** A tile without a frame is only a room on a near-certain icon match (a Path's corridors can reach ~0.55). */
+export const UNFRAMED_ROOM_MIN = 0.8
 
 function classify(x: number, y: number, f: CellFeatures, darkLevel: number): CellGuess {
   const framed = f.bg - darkLevel >= FRAME_MIN
-  if (f.bestRoom && (f.bestScore >= ROOM_MIN || framed)) {
+  // Room tiles are recognised by their frame; without one only a near-certain icon match counts.
+  if (f.bestRoom && (framed || f.bestScore >= UNFRAMED_ROOM_MIN)) {
     // A framed tile always holds a room; an icon that matches no template well is kept as the best guess to check.
     const margin = f.bestScore - f.secondScore
     return {
@@ -261,8 +300,8 @@ function classify(x: number, y: number, f: CellFeatures, darkLevel: number): Cel
 }
 
 /** Best score of every template at one cell, highest first (diagnostics and tests). */
-export function scoreCell(img: RgbaImage, templates: readonly IconTemplate[], x: number, y: number, adjust: GeometryAdjust = NO_ADJUST): Match[] {
-  const g = consoleGeometry(img.width, img.height, adjust)
+export function scoreCell(img: RgbaImage, templates: readonly IconTemplate[], x: number, y: number, adjust: GeometryAdjust = NO_ADJUST, fit?: BoardFit | null): Match[] {
+  const g = consoleGeometry(img.width, img.height, adjust, fit)
   const [cx, cy] = cellCenter(g, x, y)
   return bestMatches(img, cx, cy, ICON_HALVES, templates, Math.hypot(g.east[0], g.east[1])).matches
 }
@@ -271,9 +310,11 @@ export function scoreCell(img: RgbaImage, templates: readonly IconTemplate[], x:
  * Reads the 9×9 grid from a Temple Console screenshot. The Room Cards panel is not read yet:
  * Path cards show their shape too small to read reliably, so cards are added by hand.
  */
-export function recognizeConsole(img: RgbaImage, templates: readonly IconTemplate[], adjust: GeometryAdjust = NO_ADJUST): Recognition {
+export function recognizeConsole(img: RgbaImage, templates: readonly IconTemplate[], adjust: GeometryAdjust = NO_ADJUST, fit?: BoardFit | null): Recognition {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  const g = consoleGeometry(img.width, img.height, adjust)
+  const located = fit === undefined ? locateBoard(img) : fit
+  const usable = located && located.score >= LOCATE_MIN ? located : null
+  const g = consoleGeometry(img.width, img.height, adjust, usable)
   const unit = Math.hypot(g.east[0], g.east[1])
   const features: CellFeatures[] = []
   const patches: Float32Array[] = []
@@ -301,5 +342,5 @@ export function recognizeConsole(img: RgbaImage, templates: readonly IconTemplat
   const darkLevel = sortedBg[Math.floor(sortedBg.length / 2)]!
   const cells = features.map((f, i) => classify(i % GRID_SIZE, Math.floor(i / GRID_SIZE), f, darkLevel))
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  return { geometry: g, cells, features, patches, ms: Math.round(t1 - t0) }
+  return { geometry: g, cells, features, patches, fit: usable, ms: Math.round(t1 - t0) }
 }
