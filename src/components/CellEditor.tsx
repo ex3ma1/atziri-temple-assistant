@@ -2,11 +2,10 @@ import type { Dispatch, ReactNode } from 'react'
 import type { Cell, Point, TempleState } from '../domain/types'
 import type { Action } from '../state/store'
 import type { DerivedTemple } from '../engine/derive'
-import { CellDetails, upgradeSummary } from './CellDetails'
+import { CellDetails } from './CellDetails'
 import { getRoom } from '../domain/catalog'
-import { cellLabel } from '../domain/coords'
+import { cellIndex, cellLabel } from '../domain/coords'
 import { getCell } from '../domain/state'
-import { RoomIcon } from './Glyphs'
 import { roman } from './visuals'
 
 interface Props {
@@ -31,14 +30,15 @@ export function CellEditor({ temple, derived, cellPos, dispatch }: Props) {
     )
   }
   const cell = getCell(temple, cellPos.x, cellPos.y)
+  const computed = derived.cells[cellIndex(cellPos.x, cellPos.y)]?.tier?.strict
   return (
-    <CellEditorBody cell={cell} dispatch={dispatch}>
+    <CellEditorBody cell={cell} computedTier={computed} dispatch={dispatch}>
       <CellDetails temple={temple} derived={derived} at={cellPos} />
     </CellEditorBody>
   )
 }
 
-function CellEditorBody({ cell, dispatch, children }: { cell: Cell; dispatch: Dispatch<Action>; children: ReactNode }) {
+function CellEditorBody({ cell, computedTier, dispatch, children }: { cell: Cell; computedTier: number | undefined; dispatch: Dispatch<Action>; children: ReactNode }) {
   const { x, y } = cell
   const room = getRoom(cell.roomId)
   const tiers = room && (cell.kind === 'room' || cell.kind === 'special') ? room.tiers.map((t) => t.tier) : []
@@ -60,8 +60,15 @@ function CellEditorBody({ cell, dispatch, children }: { cell: Cell; dispatch: Di
 
       {room && tiers.length > 1 && (
         <div className="field">
-          <label htmlFor="tier-select" title={manualTier ? 'This room is upgraded inside the temple, so its tier is entered by hand (TIER-8/9)' : 'Optional: the tool computes tiers itself and flags a mismatch'}>
-            {manualTier ? 'Tier' : 'Tier in game (optional)'}
+          <label
+            htmlFor="tier-select"
+            title={
+              manualTier
+                ? 'This room is upgraded inside the temple, so the app cannot work its tier out — set what the game shows (TIER-8/9)'
+                : 'The app works tiers out itself. Set the tier only if the game shows a different one — you will get a warning to double-check'
+            }
+          >
+            Tier shown in game
           </label>
           <select
             id="tier-select"
@@ -74,7 +81,7 @@ function CellEditorBody({ cell, dispatch, children }: { cell: Cell; dispatch: Di
               })
             }
           >
-            <option value="">{manualTier ? '— (assume I)' : '— not entered'}</option>
+            <option value="">{manualTier ? '— not set (I)' : `— auto${computedTier ? ` (${roman(computedTier)})` : ''}`}</option>
             {tiers.map((t) => (
               <option key={t} value={t}>
                 {roman(t)} · {room.tiers.find((d) => d.tier === t)?.name ?? `Tier ${t}`}
@@ -96,7 +103,7 @@ function CellEditorBody({ cell, dispatch, children }: { cell: Cell; dispatch: Di
               })
             }
           />
-          Quipolatl's Medallion (+1 tier)
+          <span title="Tick if you used Quipolatl's Medallion on this room in game">Quipolatl's Medallion used (+1 tier)</span>
         </label>
       )}
 
@@ -118,15 +125,8 @@ function CellEditorBody({ cell, dispatch, children }: { cell: Cell; dispatch: Di
 
       <label className="check">
         <input type="checkbox" checked={cell.restrictedSlot === true} onChange={() => dispatch({ type: 'cell/toggleRestrictedSlot', x, y })} />
-        Offered by the Architect's console (Restricted slot)
+        <span title="The console offers this tile for a reward room (vaults, Royal Access Chamber)">Restricted slot</span>
       </label>
-
-      {room && room.roomClass !== 'restricted' && room.roomClass !== 'architect' && (
-        <div className="room-facts">
-          <RoomIcon roomId={room.id} size={30} />
-          <span className="muted small">Upgraded by: {upgradeSummary(room.id)}</span>
-        </div>
-      )}
       {children}
     </section>
   )

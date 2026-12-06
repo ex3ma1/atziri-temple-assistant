@@ -16,6 +16,8 @@ import { RoomCards } from './components/RoomCards'
 import { CardPicker } from './components/CardPicker'
 import { CellEditor } from './components/CellEditor'
 import { BrushPalette, brushHint } from './components/BrushPalette'
+import { ScreenshotImport } from './components/ScreenshotImport'
+import { imageFromTransfer } from './recognition/browser'
 import { getCell } from './domain/state'
 import { RecommendationPanel } from './components/RecommendationPanel'
 import { TemplePanel } from './components/TemplePanel'
@@ -36,7 +38,24 @@ export default function App() {
   })
   const [showLegend, setShowLegend] = useState(false)
   const [templesOpen, setTemplesOpen] = useState(false)
+  /** Screenshot import dialog: null = closed; blob = image pasted before opening. */
+  const [shotImport, setShotImport] = useState<{ blob: Blob | null } | null>(null)
   const { temple, ui, history } = state
+
+  // Pasting an image anywhere opens the screenshot import with it (the dialog handles pastes itself once open).
+  useEffect(() => {
+    if (shotImport) return
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTyping(e.target)) return
+      const file = imageFromTransfer(e.clipboardData)
+      if (file) {
+        e.preventDefault()
+        setShotImport({ blob: file })
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [shotImport])
 
   // Share links (#t=…) open the shared temple; the previous one stays one Ctrl+Z away.
   useEffect(() => {
@@ -94,7 +113,7 @@ export default function App() {
   // Esc = drop brush / preview / card, 1–6 = pick a card.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (ui.picker || templesOpen || isTyping(e.target) || e.altKey) return
+      if (ui.picker || templesOpen || shotImport || isTyping(e.target) || e.altKey) return
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase()
         if (k === 'z' && !e.shiftKey) {
@@ -122,7 +141,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [shown, ui.selectedCard, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, planning, temple])
+  }, [shown, ui.selectedCard, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, shotImport, planning, temple])
 
   const armed = planning && ui.selectedCard !== null
   const painting = !planning && ui.brush !== null
@@ -156,6 +175,7 @@ export default function App() {
         canUndo={history.past.length > 0}
         canRedo={history.future.length > 0}
         onTemples={() => setTemplesOpen(true)}
+        onScreenshot={() => setShotImport({ blob: null })}
         dispatch={dispatch}
       />
 
@@ -193,11 +213,16 @@ export default function App() {
             <div className="start-callout">
               <div>
                 <strong>Temple already started in game?</strong>
-                <span className="muted small">Copy it here first — the advice depends on what is already built.</span>
+                <span className="muted small">Bring it in first — the advice depends on what is already built.</span>
               </div>
-              <button className="btn primary" onClick={() => dispatch({ type: 'ui/mode', mode: 'edit' })}>
-                Copy my temple
-              </button>
+              <div className="callout-actions">
+                <button className="btn primary" onClick={() => setShotImport({ blob: null })} title="Or just press Ctrl+V with a screenshot in the clipboard">
+                  From screenshot
+                </button>
+                <button className="btn" onClick={() => dispatch({ type: 'ui/mode', mode: 'edit' })}>
+                  Copy by hand
+                </button>
+              </div>
             </div>
           )}
           <TempleGrid
@@ -259,6 +284,7 @@ export default function App() {
 
       {ui.picker && <CardPicker picker={ui.picker} diamond={diamond} dispatch={dispatch} />}
       {templesOpen && <TemplesDialog temple={temple} onClose={() => setTemplesOpen(false)} dispatch={dispatch} />}
+      {shotImport && <ScreenshotImport blob={shotImport.blob} temple={temple} view={ui.view} onClose={() => setShotImport(null)} dispatch={dispatch} />}
       {ui.message && (
         <div className={`toast ${ui.message.kind}`} role="status">
           {ui.message.text}

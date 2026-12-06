@@ -1331,6 +1331,94 @@ ul.plain li.risk::marker {
   stroke-width: 2;
 }
 
+/* ---------------------------------------------------------------- screenshot import */
+
+.callout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.modal.shot-import {
+  width: min(1240px, 100%);
+  max-height: 94vh;
+}
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 48px 20px;
+  border: 2px dashed var(--border-2);
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.drop-zone:hover {
+  border-color: var(--accent-2);
+}
+.shot-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+.shot-frame {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+}
+.shot-frame img,
+.shot-frame svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.shot-frame .ov {
+  fill: none;
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+.shot-frame .ov.room {
+  stroke: rgba(98, 210, 140, 0.9);
+}
+.shot-frame .ov.path {
+  stroke: rgba(98, 170, 230, 0.75);
+}
+.shot-frame .ov.check {
+  stroke: var(--warn);
+  stroke-dasharray: 6 4;
+}
+.shot-preview .temple-grid {
+  max-height: 60vh;
+}
+.shot-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: baseline;
+}
+.align-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  margin-top: 8px;
+}
+.align-grid label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .shot-body {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------------------------------------------------------------- temples dialog */
 
 .segmented.history button {

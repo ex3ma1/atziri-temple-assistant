@@ -10,6 +10,7 @@ interface Props {
   canUndo: boolean
   canRedo: boolean
   onTemples: () => void
+  onScreenshot: () => void
   dispatch: Dispatch<Action>
 }
 
@@ -21,7 +22,7 @@ const TARGETS: Array<[FarmingTarget, string]> = [
   ['experience', 'Experience'],
 ]
 
-export function Header({ temple, mode, view, canUndo, canRedo, onTemples, dispatch }: Props) {
+export function Header({ temple, mode, view, canUndo, canRedo, onTemples, onScreenshot, dispatch }: Props) {
   const mismatch = temple.gameVersion !== DATA_PATCH
   return (
     <header className="app-header">
@@ -82,6 +83,10 @@ export function Header({ temple, mode, view, canUndo, canRedo, onTemples, dispat
             ↷
           </button>
         </div>
+
+        <button className="btn" onClick={onScreenshot} title="Read the temple from a Temple Console screenshot (or press Ctrl+V)">
+          Screenshot
+        </button>
 
         <button className="btn" onClick={onTemples} title="Save, load, share, import or export temples">
           Temples

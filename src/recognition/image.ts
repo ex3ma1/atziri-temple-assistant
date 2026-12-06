@@ -1,0 +1,150 @@
+/** Minimal RGBA raster (same layout as the browser's ImageData), so recognition runs in tests too. */
+export interface RgbaImage {
+  width: number
+  height: number
+  data: Uint8ClampedArray | Uint8Array
+}
+
+function px(img: RgbaImage, x: number, y: number, c: number): number {
+  const xi = x < 0 ? 0 : x >= img.width ? img.width - 1 : x
+  const yi = y < 0 ? 0 : y >= img.height ? img.height - 1 : y
+  return img.data[(yi * img.width + xi) * 4 + c]!
+}
+
+/** Bilinear sample of one channel at a fractional position; edges are clamped. */
+export function sample(img: RgbaImage, x: number, y: number, c: number): number {
+  const x0 = Math.floor(x)
+  const y0 = Math.floor(y)
+  const fx = x - x0
+  const fy = y - y0
+  const top = px(img, x0, y0, c) * (1 - fx) + px(img, x0 + 1, y0, c) * fx
+  const bottom = px(img, x0, y0 + 1, c) * (1 - fx) + px(img, x0 + 1, y0 + 1, c) * fx
+  return top * (1 - fy) + bottom * fy
+}
+
+export function lum(img: RgbaImage, x: number, y: number): number {
+  return 0.299 * sample(img, x, y, 0) + 0.587 * sample(img, x, y, 1) + 0.114 * sample(img, x, y, 2)
+}
+
+/**
+ * Grey conversions. The game greys out inactive rooms with its own formula, so templates are
+ * built with both and the better match wins.
+ */
+export type GreyMode = 'luma' | 'mean'
+
+function grey(img: RgbaImage, x: number, y: number, mode: GreyMode): number {
+  return mode === 'luma' ? lum(img, x, y) : (sample(img, x, y, 0) + sample(img, x, y, 1) + sample(img, x, y, 2)) / 3
+}
+
+/** k×k grey samples over a window of half-width `half` and half-height `half * aspect`. */
+export function lumPatch(img: RgbaImage, cx: number, cy: number, half: number, k: number, aspect = 1, mode: GreyMode = 'luma'): Float32Array {
+  const out = new Float32Array(k * k)
+  for (let j = 0; j < k; j++) {
+    const y = cy + ((2 * j + 1) / k - 1) * half * aspect
+    for (let i = 0; i < k; i++) out[j * k + i] = grey(img, cx + ((2 * i + 1) / k - 1) * half, y, mode)
+  }
+  return out
+}
+
+/** A room icon prepared for masked normalised cross-correlation. */
+export interface IconTemplate {
+  id: string
+  k: number
+  /** Zero-mean, unit-length luminance over the opaque pixels; 0 elsewhere. */
+  norm: Float32Array
+  mask: Uint8Array
+  count: number
+  /** Same for the gradient magnitude (edges survive the game's grey-out of inactive rooms). */
+  edgeNorm: Float32Array
+  edgeMask: Uint8Array
+  edgeCount: number
+}
+
+/** Gradient magnitude of a k×k patch (central differences; the 1-pixel border is 0). */
+export function edges(values: Float32Array, k: number): Float32Array {
+  const out = new Float32Array(k * k)
+  for (let j = 1; j < k - 1; j++) {
+    for (let i = 1; i < k - 1; i++) {
+      const gx = values[j * k + i + 1]! - values[j * k + i - 1]!
+      const gy = values[(j + 1) * k + i]! - values[(j - 1) * k + i]!
+      out[j * k + i] = Math.sqrt(gx * gx + gy * gy)
+    }
+  }
+  return out
+}
+
+function normalise(values: Float32Array, mask: Uint8Array): { norm: Float32Array; count: number } | null {
+  let count = 0
+  let sum = 0
+  for (let i = 0; i < values.length; i++) {
+    if (!mask[i]) continue
+    count++
+    sum += values[i]!
+  }
+  if (count < 8) return null
+  const mean = sum / count
+  const norm = new Float32Array(values.length)
+  let len = 0
+  for (let i = 0; i < values.length; i++) {
+    if (!mask[i]) continue
+    norm[i] = values[i]! - mean
+    len += norm[i]! * norm[i]!
+  }
+  len = Math.sqrt(len)
+  if (len < 1e-6) return null
+  for (let i = 0; i < values.length; i++) norm[i] = norm[i]! / len
+  return { norm, count }
+}
+
+export function makeTemplate(id: string, icon: RgbaImage, k: number, mode: GreyMode = 'luma'): IconTemplate | null {
+  const half = icon.width / 2
+  const values = lumPatch(icon, half, icon.height / 2, half, k, 1, mode)
+  const mask = new Uint8Array(k * k)
+  for (let j = 0; j < k; j++) {
+    for (let i = 0; i < k; i++) {
+      const a = sample(icon, half + ((2 * i + 1) / k - 1) * half, icon.height / 2 + ((2 * j + 1) / k - 1) * (icon.height / 2), 3)
+      if (a > 127) mask[j * k + i] = 1
+    }
+  }
+  // Edges are only trusted where the whole 3×3 neighbourhood is opaque.
+  const edgeMask = new Uint8Array(k * k)
+  for (let j = 1; j < k - 1; j++) {
+    for (let i = 1; i < k - 1; i++) {
+      let all = 1
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) all &= mask[(j + dj) * k + i + di]!
+      edgeMask[j * k + i] = all
+    }
+  }
+  const plain = normalise(values, mask)
+  const edge = normalise(edges(values, k), edgeMask)
+  if (!plain || !edge) return null
+  return { id, k, norm: plain.norm, mask, count: plain.count, edgeNorm: edge.norm, edgeMask, edgeCount: edge.count }
+}
+
+/**
+ * Normalised cross-correlation restricted to the template's opaque pixels (−1…1).
+ * Luminance only, so greyed-out (inactive) rooms still match their coloured icon.
+ */
+export function maskedNcc(patch: Float32Array, t: IconTemplate): number {
+  return ncc(patch, t.norm, t.mask, t.count)
+}
+
+/** Edge-based score: patch edges (from `edges(patch)`) against the template's edges. */
+export function edgeNcc(patchEdges: Float32Array, t: IconTemplate): number {
+  return ncc(patchEdges, t.edgeNorm, t.edgeMask, t.edgeCount)
+}
+
+function ncc(patch: Float32Array, norm: Float32Array, mask: Uint8Array, count: number): number {
+  let sum = 0
+  let sum2 = 0
+  let dot = 0
+  for (let i = 0; i < patch.length; i++) {
+    if (!mask[i]) continue
+    const p = patch[i]!
+    sum += p
+    sum2 += p * p
+    dot += p * norm[i]!
+  }
+  const variance = sum2 - (sum * sum) / count
+  return variance < 1e-6 ? 0 : dot / Math.sqrt(variance)
+}
