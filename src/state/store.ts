@@ -60,6 +60,8 @@ export type Action =
   | { type: 'card/remove'; index: number }
   | { type: 'card/clearAll' }
   | { type: 'card/place'; index: number; x: number; y: number; confirm?: boolean }
+  /** A whole planned hand in one go — one history entry, so one Ctrl+Z undoes it. */
+  | { type: 'card/placeMany'; steps: Array<{ code: string; x: number; y: number }> }
   | { type: 'temple/objective'; objective: Objective }
   | { type: 'temple/farmingTarget'; target: FarmingTarget }
   | { type: 'temple/progression'; patch: Partial<Progression> }
@@ -106,6 +108,7 @@ const UNDOABLE: ReadonlySet<Action['type']> = new Set<Action['type']>([
   'card/remove',
   'card/clearAll',
   'card/place',
+  'card/placeMany',
   'temple/progression',
   'temple/load',
   'temple/reset',
@@ -276,6 +279,27 @@ function coreReducer(state: AppState, action: Exclude<Action, { type: 'history/u
         preview: null,
         autoAdvance: action.confirm === true && applied.state.cards.length > 0,
         message: msg(unverified || applied.events.some((e) => e.kind === 'uncertain') ? 'warn' : 'info', text),
+      })
+    }
+    case 'card/placeMany': {
+      let next = temple
+      const placed: string[] = []
+      for (const step of action.steps) {
+        const index = next.cards.indexOf(step.code)
+        const card = parseCard(step.code)
+        if (index < 0 || !card || !inGrid(step.x, step.y)) break
+        // Each step is checked against the temple as it stands after the previous ones.
+        if (!checkPlacement(placementContext(next), card, step.x, step.y).strict.legal) break
+        next = applyPlacement({ ...next, cards: next.cards.filter((_, i) => i !== index) }, card, step.x, step.y).state
+        placed.push(cellLabel(step.x, step.y))
+      }
+      if (placed.length === 0) return { ...state, ui: { ...ui, message: msg('error', 'The plan no longer fits this temple — plan again.') } }
+      const partial = placed.length < action.steps.length ? ` (stopped: step ${placed.length + 1} no longer fits)` : ''
+      return setTemple(state, next, {
+        selectedCard: null,
+        selectedCell: null,
+        preview: null,
+        message: msg(partial ? 'warn' : 'info', `Placed ${placed.length}: ${placed.join(', ')}${partial} — Ctrl+Z undoes all`),
       })
     }
     case 'temple/objective':

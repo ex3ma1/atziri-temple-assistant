@@ -10,10 +10,13 @@ interface Props {
   diamond: boolean
   /** Best move of each card (optimizer); ★ = place first. */
   hints?: readonly HandHint[]
+  /** Plan mode: work out the whole hand at once. */
+  onPlanAll?: () => void
+  planBusy?: boolean
   dispatch: Dispatch<Action>
 }
 
-export function RoomCards({ cards, selected, diamond, hints, dispatch }: Props) {
+export function RoomCards({ cards, selected, diamond, hints, onPlanAll, planBusy, dispatch }: Props) {
   const slots = Array.from({ length: MAX_CARDS }, (_, i) => cards[i])
   return (
     <section className="panel">
@@ -82,6 +85,11 @@ export function RoomCards({ cards, selected, diamond, hints, dispatch }: Props) 
           )
         })}
       </div>
+      {onPlanAll && cards.length >= 2 && (
+        <button className="btn plan-all" onClick={onPlanAll} disabled={planBusy} title="Work out where every card goes, preview it, then place them all at once">
+          {planBusy ? 'Planning…' : `▶ Plan all ${cards.length} cards`}
+        </button>
+      )}
     </section>
   )
 }

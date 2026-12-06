@@ -17,6 +17,9 @@ import { CardPicker } from './components/CardPicker'
 import { CellEditor } from './components/CellEditor'
 import { BrushPalette, brushHint } from './components/BrushPalette'
 import { ScreenshotImport } from './components/ScreenshotImport'
+import { HandPlanPanel } from './components/HandPlanPanel'
+import { type HandPlan, planHand } from './optimizer/handPlan'
+import type { TempleState } from './domain/types'
 import { imageFromTransfer } from './recognition/browser'
 import { learnFromTemple } from './recognition/learned'
 import { getCell } from './domain/state'
@@ -42,6 +45,26 @@ export default function App() {
   /** Screenshot import dialog: null = closed; blob = image pasted before opening. */
   const [shotImport, setShotImport] = useState<{ blob: Blob | null } | null>(null)
   const { temple, ui, history } = state
+  // Whole-hand plan; only valid for the exact temple it was computed on.
+  const [handPlan, setHandPlan] = useState<{ temple: TempleState; plan: HandPlan } | null>(null)
+  const [planBusy, setPlanBusy] = useState(false)
+  const activePlan = handPlan && handPlan.temple === temple && ui.mode === 'plan' ? handPlan.plan : null
+  const planAll = useCallback(() => {
+    setPlanBusy(true)
+    dispatch({ type: 'ui/selectCard', index: null })
+    // Let "Planning…" paint: the search simulates every card order (about a second for six cards).
+    window.setTimeout(() => {
+      const plan = planHand(temple)
+      setPlanBusy(false)
+      if (plan) setHandPlan({ temple, plan })
+      else dispatch({ type: 'ui/message', message: { kind: 'warn', text: 'No card helps the goal right now — nothing to place.' } })
+    }, 30)
+  }, [temple])
+  const placePlan = useCallback(() => {
+    if (!activePlan) return
+    dispatch({ type: 'card/placeMany', steps: activePlan.steps.map(({ code, x, y }) => ({ code, x, y })) })
+    setHandPlan(null)
+  }, [activePlan])
 
   // Pasting an image anywhere opens the screenshot import with it (the dialog handles pastes itself once open).
   useEffect(() => {
@@ -132,6 +155,12 @@ export default function App() {
         return
       }
       const sel = ui.selectedCell
+      if (activePlan && (e.key === 'Enter' || e.key === 'Escape')) {
+        e.preventDefault()
+        if (e.key === 'Enter') placePlan()
+        else setHandPlan(null)
+        return
+      }
       if (e.key === 'Enter' && shown && ui.selectedCard !== null && planning) {
         e.preventDefault()
         dispatch({ type: 'card/place', index: ui.selectedCard, x: shown.x, y: shown.y, confirm: true })
@@ -147,7 +176,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [shown, ui.selectedCard, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, shotImport, planning, temple])
+  }, [shown, ui.selectedCard, ui.selectedCell, ui.preview, ui.picker, ui.brush, templesOpen, shotImport, planning, temple, activePlan, placePlan])
 
   const armed = planning && ui.selectedCard !== null
   const painting = !planning && ui.brush !== null
@@ -238,6 +267,7 @@ export default function App() {
             selectedCell={ui.selectedCell}
             armed={armed}
             painting={painting}
+            planned={activePlan?.steps}
             onCellContextMenu={planning ? undefined : onCellContextMenu}
             highlights={{
               candidates: legal?.strictKeys,
@@ -260,7 +290,8 @@ export default function App() {
             </>
           ) : (
             <>
-              <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} hints={hand} dispatch={dispatch} />
+              <RoomCards cards={temple.cards} selected={ui.selectedCard} diamond={diamond} hints={hand} onPlanAll={planAll} planBusy={planBusy} dispatch={dispatch} />
+              {activePlan && <HandPlanPanel plan={activePlan} diamond={diamond} onPlace={placePlan} onCancel={() => setHandPlan(null)} />}
               <RecommendationPanel
                 temple={temple}
                 derived={derived}

@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import type { Cell, Point, TempleState } from '../domain/types'
+import type { Cell, Dir, Point, TempleState } from '../domain/types'
 import { ATZIRI_ADJACENT, CELL_COUNT, FOYER_ADJACENT, GRID_SIZE, cellLabel } from '../domain/coords'
 import { getRoom } from '../domain/catalog'
 import { pathShapeLabel } from '../domain/cards'
@@ -42,6 +42,8 @@ interface Props {
   onCellClick: (x: number, y: number) => void
   /** Right-click; when set, the browser context menu is suppressed on cells. */
   onCellContextMenu?: (x: number, y: number) => void
+  /** Whole-hand plan preview: ghost card and step number on each target cell. */
+  planned?: ReadonlyArray<{ code: string; x: number; y: number }>
 }
 
 const key = (x: number, y: number) => `${x},${y}`
@@ -133,7 +135,8 @@ function Bridge({ a, b, strict }: { a: number; b: number; strict: boolean }) {
   return <rect className={cls} x={ax * PITCH + CELL / 2 - 5} y={y - 6} width={10} height={GAP + 12} rx={3} />
 }
 
-export function TempleGrid({ temple, derived, view, selectedCell, armed, painting, highlights, onCellClick, onCellContextMenu }: Props) {
+export function TempleGrid({ temple, derived, view, selectedCell, armed, painting, highlights, onCellClick, onCellContextMenu, planned }: Props) {
+  const plannedAt = new Map((planned ?? []).map((s, i) => [key(s.x, s.y), { code: s.code, n: i + 1 }]))
   const diamond = view === 'diamond'
   const upright = (x: number, y: number) => (diamond ? `rotate(-45 ${x} ${y})` : undefined)
 
@@ -188,7 +191,8 @@ export function TempleGrid({ temple, derived, view, selectedCell, armed, paintin
           const unverified = highlights?.unverified?.has(key(x, y)) ?? false
           const recommended = highlights?.recommended?.x === x && highlights?.recommended?.y === y
           const previewed = highlights?.preview?.x === x && highlights?.preview?.y === y
-          const planned = cell.kind === 'empty' && (highlights?.route?.has(key(x, y)) ?? false)
+          const ghost = plannedAt.get(key(x, y))
+          const planned = !ghost && cell.kind === 'empty' && (highlights?.route?.has(key(x, y)) ?? false)
           const classes = [
             'cell',
             `kind-${cell.kind}`,
@@ -261,6 +265,22 @@ export function TempleGrid({ temple, derived, view, selectedCell, armed, paintin
                 </text>
               )}
               {planned && <circle cx={cx} cy={cx} r={5} className="route-dot" />}
+              {ghost && cell.kind === 'empty' && (
+                <g className="plan-ghost">
+                  <rect width={CELL} height={CELL} rx={10} className="plan-ring" />
+                  {ghost.code.startsWith('path:') ? (
+                    <PathRoads exits={ghost.code.slice(5).split('') as Dir[]} size={CELL} />
+                  ) : (
+                    <RoomBadgeSvg roomId={ghost.code} cx={cx} cy={cx} size={44} upright={upright(cx, cx)} />
+                  )}
+                  <g transform={upright(CELL - 13, 13)}>
+                    <circle cx={CELL - 13} cy={13} r={10} className="plan-badge" />
+                    <text x={CELL - 13} y={17.5} textAnchor="middle" className="plan-badge-n">
+                      {ghost.n}
+                    </text>
+                  </g>
+                </g>
+              )}
               {recommended && <rect width={CELL} height={CELL} rx={10} className={`recommend-ring ${highlights?.preview ? 'dim' : ''}`} />}
               {previewed && <rect width={CELL} height={CELL} rx={10} className="preview-ring" />}
             </g>
